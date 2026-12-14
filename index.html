@@ -1535,7 +1535,10 @@ function instaRow(v){
  const path=url.slice('https://www.instagram.com/'.length,-1),b=el('button',{type:'button',className:'call insta',onclick:()=>openInsta(url)});
  if(instaIcon)b.append(el('img',{src:instaIcon,alt:''}));
  b.append('열기');
- return infoRow('📷','인스타그램',path.includes('/')?path:'@'+path,b);
+ const row=infoRow('📷','인스타그램','',b);
+ // 긴 아이디는 링크 줄처럼 한 줄에서 …으로 줄임
+ row.querySelector('.val>span').replaceWith(el('span',{className:'url'},path.includes('/')?path:'@'+path));
+ return row;
 }
 function callShop(tel){
  const n=tel.replace(/[^0-9+]/g,'');if(!n)return;
@@ -3395,7 +3398,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/233;
+const PAGE=/*PAGE*/234;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

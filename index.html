@@ -248,7 +248,6 @@ body{word-break:keep-all;overflow-wrap:anywhere}
 .irow .lb i{display:inline-block;width:1.6em;font-style:normal;text-align:left}
 .irow .val{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;padding:7px 8px;font-size:14px;line-height:21px;word-break:keep-all;overflow-wrap:anywhere}
 .irow .seg{display:block}
-.irow .lb i img.lgo{width:16px;height:16px;border-radius:4px;vertical-align:-3px;object-fit:contain}
 .irow .val .url{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .info .irow.way .val{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px}
 body .info .way button.shut{display:flex;width:auto;min-height:0;margin:0;padding:0 6px 0 0;background:none;border:0;font-size:14px;line-height:21px;color:var(--ink)}
@@ -1497,9 +1496,10 @@ function linkRows(v){
  return String(v).split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{
   const url=webUrl(x);
   if(!url)return infoRow('🔗','링크',`${x} (링크를 확인해 주세요)`);
-  const [icon,label]=linkKind(url),row=infoRow(icon,label,'',el('button',{type:'button',className:'call',onclick:()=>openLink(url)},'열기'));
-  const src=LINK_ICONS[label];
-  if(src){const img=el('img',{className:'lgo',src,alt:''}),slot=row.querySelector('.lb i');img.onerror=()=>{slot.textContent=icon};slot.replaceChildren(img)}
+  const [icon,label]=linkKind(url),open=el('button',{type:'button',className:'call insta',onclick:()=>openLink(url)}),row=infoRow(icon,label,'',open),src=LINK_ICONS[label];
+  // 인스타그램처럼 '열기' 왼쪽에 로고
+  if(src){const img=el('img',{src,alt:''});img.onerror=()=>img.remove();open.append(img)}
+  open.append('열기');
   row.querySelector('.val>span').replaceWith(el('span',{className:'url'},url.replace(/^https?:\/\/(www\.)?/i,'').replace(/\/$/,'')));
   return row;
  });
@@ -3383,7 +3383,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/228;
+const PAGE=/*PAGE*/229;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

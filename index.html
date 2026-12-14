@@ -2782,15 +2782,35 @@ const SNOOZE='tomato-update-snooze',OKAY='tomato-update-ok';
 const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
-let updating=false;
-async function onUpdate(){
- if(updating||snoozed()||document.querySelector('.dlg')||document.activeElement.matches('input,textarea'))return;
- updating=true;
- const {ok,skip}=await askUpdate();
- updating=false;
- if(!ok){if(skip)snooze();return}
+// 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
+const PAGE=/*PAGE*/186;
+const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
+let asked=false,ready=false,wanted=null;
+function applyNow(){
  try{localStorage.setItem(OKAY,'1')}catch(e){}
  saveUI();window.Android?.applyUpdate?.();
+}
+async function offerVersion(){
+ if(asked||!window.Android?.applyUpdate||snoozed()||document.querySelector('.dlg')||document.activeElement.matches('input,textarea'))return;
+ asked=true;
+ const {ok,skip}=await askUpdate();
+ if(!ok){if(skip)snooze();return}
+ if(ready)return applyNow();
+ // 아직 받는 중이면 다 받는 대로 적용
+ say('업데이트를 받는 중이에요.');
+ wanted=setTimeout(()=>{wanted=null;document.querySelector('.dlg')?.cancel();say('지금은 받지 못했어요. 다음에 앱을 열 때 다시 물어볼게요.')},20000);
+}
+// 앱이 새 화면을 다 받으면 불러 줌
+function onUpdate(){
+ ready=true;
+ if(wanted){clearTimeout(wanted);wanted=null;applyNow()}else offerVersion();
+}
+async function lookUpdate(){
+ try{if(Number(localStorage.getItem(PEND))>PAGE)offerVersion()}catch(e){}
+ try{
+  const v=(await (await fetch(SOURCE+'version.json?t='+Date.now(),{cache:'no-store'})).json()).v;
+  if(v>PAGE){try{localStorage.setItem(PEND,v)}catch(e){}offerVersion()}
+ }catch(e){}
 }
 // 지금 합치면 이 사람에게 보이는 내용이 달라지는지 미리 해 봄
 function newsIds(){
@@ -2828,11 +2848,13 @@ async function offerUpdate(){
 }
 // 앱을 켤 때, 그리고 10분 넘게 나가 있다가 돌아왔을 때 물어봄
 let left=0;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&left&&Date.now()-left>600000){asked=false;lookUpdate()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)left=Date.now();else if(left&&Date.now()-left>600000&&!window.Android?.holds?.())offerUpdate()});
 // 이미 '업데이트'를 눌렀으면 다시 묻지 않고 가게까지 합침. 예전 APK는 가게를 합치기 전에 물음
 let agreed=!!window.Android?.holds?.();
 try{agreed=agreed||!!localStorage.getItem(OKAY);localStorage.removeItem(OKAY)}catch(e){}
 if(agreed){mergeShared();draw()}else offerUpdate();
+lookUpdate();
 window.Android?.booted?.();
 let saving;
 const saveSoon=()=>{clearTimeout(saving);saving=setTimeout(saveUI,200)};

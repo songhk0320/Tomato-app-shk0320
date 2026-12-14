@@ -2948,7 +2948,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/194;
+const PAGE=/*PAGE*/195;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;
@@ -3185,10 +3185,10 @@ function askUpdate(){
  return new Promise(res=>{
   document.activeElement?.blur();
   const skip=el('input',{type:'checkbox'});
-  const shop=el('input',{type:'checkbox',checked:true});
-  const done=ok=>{box.remove();res({ok,skip:skip.checked,shop:shop.checked})},box=el('div',{className:'dlg'});
+  const noShop=el('input',{type:'checkbox'});
+  const done=ok=>{box.remove();res({ok,skip:skip.checked,shop:!noShop.checked})},box=el('div',{className:'dlg'});
   const card=el('div',{className:'dbox'},el('p',{},'새 버전이 있어요. 업데이트할까요?'),
-   el('label',{className:'pick'},shop,el('span',{},'가게 정보도 받기')),
+   el('label',{className:'pick'},noShop,el('span',{},'가게 정보 안 받기')),
    el('label',{className:'skipday'},skip,el('span',{},'오늘 하루 알리지 않기')),
    el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:()=>done(false)}),el('button',{type:'button',className:'ok',textContent:'업데이트',onclick:()=>done(true)})));
   card.setAttribute('role','alertdialog');box.append(card);box.cancel=()=>done(false);box.onclick=e=>{if(e.target===box)done(false)};document.body.append(box);

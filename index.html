@@ -851,6 +851,8 @@ function mergeShared(keep=true,from=SHARED,force=false){
  const before=JSON.stringify(data),sync=data._sync||{},seen=new Set(data._seen||[]),alias={};
  const gone=new Set([...(data._removed||[]),...(data._purged||[])]);
  const mine=id=>everyShop().some(p=>p.id===id);
+ // 앱 주인(GitHub 키가 있는 휴대폰)은 자기가 원본이라 덮어쓰지 않음
+ let owner=false;try{owner=!!localStorage.getItem('tomato-gh-token')}catch(e){}
  for(const s of S.added){
   if(mine(s.id)||seen.has(s.id))continue;
   // 받는 사람이 같은 가게를 이미 직접 등록했으면 겹쳐 넣지 않음
@@ -865,9 +867,12 @@ function mergeShared(keep=true,from=SHARED,force=false){
   const to=alias[id]||id;
   if(gone.has(to)||!mine(to))continue;
   const base=sync[id]||{};
+  // 올린 쪽에서 메뉴·가격을 바꿨으면 받는 사람이 고친 것이 있어도 새 메뉴로
+  const newMenu=!owner&&!!sync[id]&&!blank(s.menu)&&base.menu!==canon(s.menu);
+  if(newMenu&&!s.menuDate&&data[to]?.menuDate){data[to]={...data[to]};delete data[to].menuDate}
   for(const [f,v] of Object.entries(s)){
    const cur=data[to]?.[f],now=canon(cur);
-   const untouched=base[f]===undefined?blank(cur)||!!S.old?.[id]?.[f]?.includes(now):now===base[f];
+   const untouched=newMenu&&(f==='menu'||f==='menuDate')||(base[f]===undefined?blank(cur)||!!S.old?.[id]?.[f]?.includes(now):now===base[f]);
    if(untouched&&!(blank(v)&&blank(cur))){
     data[to]={...data[to],[f]:v};
     if(f==='group'&&!(data._groups||[]).includes(v))data._groups=[...(data._groups||[]),v];
@@ -875,6 +880,14 @@ function mergeShared(keep=true,from=SHARED,force=false){
    base[f]=canon(v);
   }
   sync[id]=base;
+ }
+ // 메모: 비어 있거나, 받은 메모를 그대로 둔 경우에만. 직접 쓴 메모는 건드리지 않음
+ for(const [id,m] of Object.entries(S.memo||{})){
+  const to=alias[id]||id;
+  if(blank(m)||gone.has(to)||!mine(to))continue;
+  const base=sync[id]||(sync[id]={}),cur=data[to]?.memo;
+  if(!owner&&base.memo!==canon(m)&&(blank(cur)||canon(cur)===base.memo))data[to]={...data[to],memo:m};
+  base.memo=canon(m);
  }
  data._sync=sync;data._seen=[...seen];
  if(own)data._from=Math.max(PAGE,data._from||0);
@@ -1957,7 +1970,7 @@ $('bk').onclick=async()=>{
  const at=Date.now(),shops=ALL.length,logs=(data._logs||[]).length;
  try{
   await bkTx(s=>{s.put({at,shops,logs,...backupNow()})});
-  for(const b of (await bkList()).slice(BKMAX))await bkTx(s=>{s.delete(b.at)});
+  await trimBackups();
  }catch(e){return say('저장하지 못했어요. 휴대폰 저장 공간을 확인해 주세요.')}
  say(`백업했어요.\n${bkWhen(at)}`);
 };
@@ -1966,7 +1979,7 @@ function writeFile(list){
  const day=new Date().toLocaleDateString('sv-SE');
  const one=b=>({app:'tomato-dessert',date:b.date,data:b.data,photos:b.photos});
  if(list.length===1)Android.saveBackup(JSON.stringify(one(list[0])),`tomato-backup-${list[0].date}.json`);
- else Android.saveBackup(JSON.stringify({app:'tomato-dessert',bundle:list.map(b=>({...one(b),at:b.at}))}),`tomato-backup-${day}-${list.length}개.json`);
+ else Android.saveBackup(JSON.stringify({app:'tomato-dessert',bundle:list.map(b=>({...one(b),at:b.at,auto:b.auto}))}),`tomato-backup-${day}-${list.length}개.json`);
 }
 function exportBackup(saved){
  if(!window.Android){say('앱에서만 쓸 수 있어요.');return}
@@ -1980,7 +1993,7 @@ function exportBackup(saved){
  for(const c of picks)c.onchange=paint;
  box.append(el('div',{className:'dbox'},el('p',{},'내보낼 백업을 골라 주세요'),
   el('label',{className:'pick all'},all,el('span',{},'전체 선택')),
-  el('div',{className:'bklist'},...saved.map((b,i)=>el('label',{className:'pick bk'},picks[i],el('span',{},el('b',{},bkWhen(b.at)),el('small',{},`가게 ${b.shops}곳 · 기록 ${b.logs}개`))))),
+  el('div',{className:'bklist'},...saved.map((b,i)=>el('label',{className:'pick bk'},picks[i],el('span',{},el('b',{},bkWhen(b.at)),el('small',{},bkNote(b)))))),
   el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:close}),go)));
  paint();box.cancel=close;box.onclick=e=>{if(e.target===box)close()};document.body.append(box);
 }
@@ -1989,13 +2002,32 @@ async function importBundle(items){
  const list=items.filter(b=>validBackup({...b,app:'tomato-dessert'})&&Number.isFinite(b.at));
  if(!list.length)return say('이 앱의 백업 파일이 아니에요.');
  try{
-  for(const b of list)await bkTx(s=>{s.put({at:b.at,date:String(b.date||''),data:b.data,photos:b.photos,shops:shopCount(b.data),logs:(b.data._logs||[]).length})});
-  for(const b of (await bkList()).slice(BKMAX))await bkTx(s=>{s.delete(b.at)});
+  for(const b of list)await bkTx(s=>{s.put({at:b.at,date:String(b.date||''),data:b.data,photos:b.photos,shops:shopCount(b.data),logs:(b.data._logs||[]).length,auto:!!b.auto})});
+  await trimBackups();
  }catch(e){return say('저장하지 못했어요. 휴대폰 저장 공간을 확인해 주세요.')}
  await say(`백업 ${list.length}개를 목록에 넣었어요.`);
  openBackups();
 }
 const shopCount=d=>{const gone=new Set([...(d._removed||[]),...(d._purged||[])]);return new Set([...BASE.map(p=>p.id),...(d._added||[]).map(p=>p.id)].filter(id=>!gone.has(id))).size};
+// 업데이트·가게 정보를 받기 직전 상태를 자동으로 저장 (사진은 바뀌지 않으므로 빼서 용량을 아낌)
+function autoBackup(){
+ const snap=JSON.parse(JSON.stringify(data));
+ const save=async()=>{
+  const key=d=>{const x={...d};delete x._from;return JSON.stringify(x)};
+  const last=(await bkList())[0];
+  if(last&&key(last.data)===key(snap))return;
+  await bkTx(s=>{s.put({app:'tomato-dessert',at:Date.now(),auto:true,date:new Date().toLocaleDateString('sv-SE'),data:snap,shops:shopCount(snap),logs:(snap._logs||[]).length})});
+  await trimBackups();
+ };
+ // 저장이 안 되더라도 업데이트는 계속함
+ return Promise.race([save().catch(()=>{}),new Promise(r=>setTimeout(r,3000))]);
+}
+// 직접 저장한 것과 자동 저장한 것을 각각 최근 10개씩 남김
+async function trimBackups(){
+ const list=await bkList();
+ for(const b of [...list.filter(b=>!b.auto).slice(BKMAX),...list.filter(b=>b.auto).slice(BKMAX)])await bkTx(s=>{s.delete(b.at)});
+}
+const bkNote=b=>`${b.auto?'자동 · ':''}가게 ${b.shops}곳 · 기록 ${b.logs}개`;
 async function openBackups(){
  if(document.querySelector('.dlg'))return;
  let list;
@@ -2007,7 +2039,7 @@ async function openBackups(){
   const row=el('div',{className:'bkrow'});
   row.append(
    el('button',{type:'button',className:'bkpick',onclick:async()=>{close();await applyBackup(b,`${bkWhen(b.at)}\n이 백업을 불러올까요? 지금 앱의 내용은 백업 내용으로 바뀌어요.`)}},
-    el('b',{},bkWhen(b.at)),el('small',{},`가게 ${b.shops}곳 · 기록 ${b.logs}개`)),
+    el('b',{},bkWhen(b.at)),el('small',{},bkNote(b))),
    el('button',{type:'button',className:'bkdel',textContent:'✕',ariaLabel:`${bkWhen(b.at)} 백업 지우기`,onclick:async()=>{
     close();
     if(await ask(`${bkWhen(b.at)}\n이 백업을 지울까요?`,'지우기'))try{await bkTx(s=>{s.delete(b.at)})}catch(e){}
@@ -2031,6 +2063,13 @@ function onRestore(text){
  if(b?.app==='tomato-dessert'&&Array.isArray(b.bundle))return importBundle(b.bundle);
  return applyBackup(b,`${b?.date||''} 백업을 불러올까요? 지금 앱의 내용은 백업 내용으로 바뀌어요.`);
 }
+function keepReceived(cur){
+ const have=new Set([...BASE.map(p=>p.id),...(data._added||[]).map(p=>p.id)]);
+ const sync={...data._sync,...cur._sync};
+ for(const id of Object.keys(sync))if(!have.has(id))delete sync[id];
+ data._sync=sync;
+ data._from=Math.max(PAGE,cur._from||0,data._from||0);
+}
 function validBackup(b){
  const d=b?.data,list=x=>x===undefined||Array.isArray(x);
  return !(b?.app!=='tomato-dessert'||!d||typeof d!=='object'||!list(d._added)||!list(d._removed)||!list(d._groups)||!list(d._purged)||!list(b.photos)||!(b.photos||[]).every(p=>p&&p.id&&p.shop&&String(p.url).startsWith('data:image/'))||!(d._added||[]).every(p=>p&&p.id&&p.found));
@@ -2044,7 +2083,8 @@ async function applyBackup(b,question){
   photos=b.photos;
   photoTx(s=>{s.clear();for(const p of photos)s.put(p)}).catch(()=>{say('사진은 저장하지 못했어요.')});
  }
- rv=adding=null;data=d;found={};group='';gmode=null;editing=editShop=infoForm=null;for(const k in pending)delete pending[k];
+ const cur=data;
+ rv=adding=null;data=d;keepReceived(cur);found={};group='';gmode=null;editing=editShop=infoForm=null;for(const k in pending)delete pending[k];
  fixMenus();mendInfo();persist();draw();drawResults();
  say('백업을 불러왔어요.');
  if(finder)Promise.all(everyShop().map(locate)).then(()=>draw());
@@ -2908,12 +2948,13 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/193;
+const PAGE=/*PAGE*/194;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;
 // ── 마지막 업데이트 시각, 다 받을 때까지 떠 있는 팝업 ──
-const UPDATED='tomato-updated',LOADING='tomato-loading';
+const UPDATED='tomato-updated',LOADING='tomato-loading',APPONLY='tomato-app-only';
+let backedUp=false;
 function showUpdated(){
  let at=0;try{at=Number(localStorage.getItem(UPDATED))}catch(e){}
  const d=new Date(at),two=n=>String(n).padStart(2,'0');
@@ -2930,17 +2971,21 @@ function busy(msg,limit=45000){
 }
 let loading=null;
 const loaded=()=>{loading?.close();loading=null};
-function applyNow(shops=applyShops){
- try{if(shops){localStorage.setItem(OKAY,'1');localStorage.setItem(LOADING,'1')}}catch(e){}
+async function applyNow(shops=applyShops){
+ if(!backedUp)await autoBackup();
+ try{
+  if(shops){localStorage.setItem(OKAY,'1');localStorage.setItem(LOADING,'1');localStorage.removeItem(APPONLY)}
+  else localStorage.setItem(APPONLY,'1');
+ }catch(e){}
  markUpdated();
  saveUI();window.Android?.applyUpdate?.();
 }
 async function offerVersion(){
  if(asked||!window.Android?.applyUpdate||snoozed()||document.querySelector('.dlg')||document.activeElement.matches('input,textarea'))return;
  asked=true;
- const {ok,skip}=await askUpdate();
+ const {ok,skip,shop}=await askUpdate();
  if(!ok){if(skip)snooze();return}
- applyShops=true;
+ applyShops=shop;backedUp=false;
  if(ready)return applyNow();
  // 아직 받는 중이면 다 받는 대로 적용
  const w=busy('업데이트를 받는 중이에요…');
@@ -2965,6 +3010,7 @@ async function getShops(all,progress){
  const page=await (await fetch(SOURCE+'index.html?t='+Date.now(),{cache:'no-store'})).text();
  const A='/*SHARED*'+'/',i=page.indexOf(A),j=page.indexOf('/*ENDSHARED*'+'/');
  const latest=JSON.parse(page.slice(i+A.length,j)),v=Number((page.match(/const PAGE=\/\*PAGE\*\/(\d+);/)||[])[1])||PAGE;
+ await autoBackup();
  // 초기화한 앱은 지운 표시를 풀고 전부 다시 받음. 평소에는 직접 지운 가게는 그대로 둠
  if(all){
   const back=new Set([...BASE.map(p=>p.id),...latest.added.map(a=>a.id),...Object.keys(latest.shops)]);
@@ -2972,7 +3018,8 @@ async function getShops(all,progress){
   delete data._seen;delete data._sync;delete data._wiped;
  }
  mergeShared(true,latest);data._from=v;persist();draw();
- const list=everyShop();let n=0;
+ draw();
+ const list=[...ALL];let n=0;
  const step=()=>progress?.(`가게 정보를 불러오는 중이에요…\n${n} / ${list.length}`);step();
  // 위치까지 다 찾아야 끝. 응답이 없으면 40초만 기다림
  await Promise.race([Promise.all(list.map(p=>locate(p).catch(()=>{}).then(()=>{n++;step()}))),new Promise(r=>setTimeout(r,40000))]);
@@ -3006,16 +3053,15 @@ async function checkNow(){
    if(!pick.app)return await say(`가게 정보를 받았어요. (${ALL.length}곳)`);
   }
   if(!pick.app)return;
-  // 가게를 고르지 않았으면 새 화면에 든 가게 정보는 이번에 합치지 않음
-  if(!pick.shop){data._from=v;persist()}
-  applyShops=!!pick.shop;
+  // 가게를 이미 받았으면 백업은 그때 했음. 가게를 고르지 않았으면 새 화면에 든 가게 정보는 합치지 않음
+  applyShops=!!pick.shop;backedUp=!!pick.shop;
   if(ready)return applyNow();
   window.Android.checkNow?.();
   const w=busy('업데이트를 받는 중이에요…');
   wanted=setTimeout(()=>{wanted=null;w.close();say('앱을 한 번 껐다 켜면 받아져요.')},10000);
  }finally{checking=false}
 }
-// 남에게 전할 가게 정보만 뽑음. 메모는 직접 등록한 가게 것만(상대에게 없는 가게일 때만 쓰임)
+// 남에게 전할 가게 정보만 뽑음 (메모 포함)
 function buildShared(prev){
  const gone=new Set([...(data._removed||[]),...(data._purged||[])]);
  const added=(data._added||[]).filter(a=>!gone.has(a.id));
@@ -3026,7 +3072,7 @@ function buildShared(prev){
   for(const f of ['name','type','menu','menuDate','info','group'])if(x[f]!=null)o[f]=x[f];
   shops[id]=o;
  }
- for(const a of added)if(data[a.id]?.memo?.trim())memo[a.id]=data[a.id].memo;
+ for(const id of ids)if(data[id]?.memo?.trim())memo[id]=data[id].memo;
  return {added,shops,old:prev?.old||{},memo};
 }
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==''&&v[k]!=null).map(k=>[k,stable(v[k])])):v;
@@ -3139,8 +3185,10 @@ function askUpdate(){
  return new Promise(res=>{
   document.activeElement?.blur();
   const skip=el('input',{type:'checkbox'});
-  const done=ok=>{box.remove();res({ok,skip:skip.checked})},box=el('div',{className:'dlg'});
+  const shop=el('input',{type:'checkbox',checked:true});
+  const done=ok=>{box.remove();res({ok,skip:skip.checked,shop:shop.checked})},box=el('div',{className:'dlg'});
   const card=el('div',{className:'dbox'},el('p',{},'새 버전이 있어요. 업데이트할까요?'),
+   el('label',{className:'pick'},shop,el('span',{},'가게 정보도 받기')),
    el('label',{className:'skipday'},skip,el('span',{},'오늘 하루 알리지 않기')),
    el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:()=>done(false)}),el('button',{type:'button',className:'ok',textContent:'업데이트',onclick:()=>done(true)})));
   card.setAttribute('role','alertdialog');box.append(card);box.cancel=()=>done(false);box.onclick=e=>{if(e.target===box)done(false)};document.body.append(box);
@@ -3154,9 +3202,11 @@ async function offerUpdate(){
  if(!ids.length){mergeShared();return}
  if(snoozed())return;
  offering=true;
- const {ok,skip}=await askUpdate();
+ const {ok,skip,shop}=await askUpdate();
  offering=false;
  if(!ok){if(skip)snooze();return}
+ if(!shop){data._from=PAGE;persist();return}
+ await autoBackup();
  mergeShared();draw();
  for(const id of ids){const p=shopById(id);if(p){delete found[id];if(p.found&&!data[id]?.info?.addr)found[id]=p.found;await locate(p)}}
  draw();drawPins();
@@ -3171,7 +3221,13 @@ try{agreed=agreed||!!localStorage.getItem(OKAY);localStorage.removeItem(OKAY)}ca
 // '업데이트'를 눌러 다시 켜진 경우: 가게 위치까지 다 불러올 때까지 팝업을 띄워 둠
 try{if(localStorage.getItem(LOADING)){localStorage.removeItem(LOADING);markUpdated();loading=busy('가게 정보를 불러오는 중이에요…')}}catch(e){}
 showUpdated();
-if(agreed){mergeShared();draw()}else offerUpdate();
+// '앱만' 업데이트했으면 새 화면에 든 가게 정보는 합치지 않음
+try{if(localStorage.getItem(APPONLY)){localStorage.removeItem(APPONLY);data._from=Math.max(PAGE,data._from||0);persist()}}catch(e){}
+if(agreed){
+ // 예전 화면에서 업데이트를 눌러 온 경우에도 합치기 전에 저장
+ if((data._from||data._sync)&&(data._from||0)<PAGE)autoBackup();
+ mergeShared();draw();
+}else offerUpdate();
 lookUpdate();
 window.Android?.booted?.();
 let saving;

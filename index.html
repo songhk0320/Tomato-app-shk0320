@@ -704,6 +704,14 @@ body #listView>.mini #shopSortBtn{padding:5px 24px 5px 10px}
 .gfind input{width:100%;box-sizing:border-box}
 #listView .gfind button.gfirst{flex:none;width:auto;margin:0;padding:0 12px;white-space:nowrap;font-size:13px;font-weight:700;border:1px solid #f1cfc6;border-radius:12px;background:#fff;color:#8a6a62}
 #listView .gfind button.gfirst[aria-pressed="true"]{background:#d9432f;border-color:#d9432f;color:#fff}
+.chips [data-group]{-webkit-touch-callout:none}
+.chips [data-group].lift{background:#ffe0d8;color:#b83222;border-color:#d9432f;box-shadow:inset 0 0 0 2px #d9432f}
+.picks.gallbox{margin-bottom:8px}
+.picks label.gall span{font-weight:800;color:#d9432f}
+.picks small{flex:0 1 auto;max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body .gsel .selbtn{min-width:0;overflow:hidden;text-overflow:ellipsis}
+body .dbox .opt.many i{border-radius:4px}
+body .dbox .opt.many[aria-pressed=true] i{border-width:1.5px;border-color:var(--tomato);background:var(--tomato) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.8' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E") center/12px no-repeat}
 </style>
 </head>
 <body>
@@ -726,7 +734,7 @@ body #listView>.mini #shopSortBtn{padding:5px 24px 5px 10px}
 <div class="groups" id="listGroups"></div>
 <input id="listq" type="search" placeholder="🔎 가게, 메뉴, 메모 검색" aria-label="가게 목록 검색" enterkeyhint="search">
 <p class="nohit" hidden>검색 결과가 없어요. 메뉴는 직접 등록한 것만 검색돼요.</p>
-<div class="mini"><button type="button" id="addShop">＋ 가게 추가</button><button type="button" id="foldAll">모두 접기</button><select id="shopSort" class="sort" aria-label="가게 정렬"><option value="0">등록순</option><option value="1">이름 ↑</option><option value="-1">이름 ↓</option></select></div>
+<div class="mini"><button type="button" id="addShop">＋ 가게 추가</button><button type="button" id="foldAll">모두 접기</button><select id="shopSort" class="sort" aria-label="가게 정렬"><option value="0">최근 등록순</option><option value="2">오래된 등록순</option><option value="1">이름 ↑</option><option value="-1">이름 ↓</option></select></div>
 <ol id="list"></ol>
 </section>
 <section id="addView" hidden>
@@ -817,13 +825,19 @@ const named=p=>norm(`${nameOf(p)} ${found[p.id]?.place_name||''}`).includes(menu
 let group='',gmode=null,gname='';
 // 그룹 편집 중에 고른 것은 '완료'를 눌러야 반영. gdraft: 가게→그룹, gundo: 뒤로가기용 이전 상태, gq: 편집 화면 검색어
 let gdraft={},gundo=[],gq='',addGroup='',gfirst=false;
-const groupNow=id=>id in gdraft?gdraft[id]:data[id]?.group;
-const dirtyGroups=()=>Object.keys(gdraft).some(id=>gdraft[id]!==data[id]?.group);
+// 가게는 여러 그룹에 들 수 있음. 예전 앱이 읽을 수 있게 첫 그룹은 group, 나머지는 also에 둠
+const groupsOf=id=>[...new Set([data[id]?.group,...(data[id]?.also||[])])].filter(Boolean);
+const inG=(id,g)=>groupsOf(id).includes(g);
+const groupFields=(id,list)=>({group:list[0]||undefined,also:list.length>1||data[id]?.also?list.slice(1):undefined});
+const groupsNow=id=>id in gdraft?gdraft[id]:groupsOf(id);
+const changedGroups=id=>[...gdraft[id]].sort().join('\n')!==groupsOf(id).sort().join('\n');
+const dirtyGroups=()=>Object.keys(gdraft).some(changedGroups);
 function leaveGroups(){gdraft={};gundo=[];gq='';gmode=null;gname='';draw()}
 async function cancelGroups(){if(dirtyGroups()&&!await ask('바꾼 내용을 버릴까요?','버리기','계속 수정'))return;leaveGroups()}
 function undoGroup(){
  const u=gundo.pop();if(!u)return leaveGroups();
- if(u.had)gdraft[u.id]=u.value;else delete gdraft[u.id];draw(false);
+ for(const x of u.batch||[u])if(x.had)gdraft[x.id]=x.value;else delete gdraft[x.id];
+ draw(false);
 }
 function renameGroup(old){
  const i=el('input',{value:old,placeholder:'그룹 이름'});i.setAttribute('aria-label','그룹 이름');
@@ -832,9 +846,10 @@ function renameGroup(old){
   if(!name||name===old)return done();
   if(groups().includes(name)){say('같은 이름의 그룹이 있어요.');return}
   data._groups=groups().map(g=>g===old?name:g);
-  for(const p of everyShop())if(data[p.id]?.group===old)data[p.id].group=name;
-  for(const id in gdraft)if(gdraft[id]===old)gdraft[id]=name;
-  for(const u of gundo)if(u.value===old)u.value=name;
+  const swap=a=>a.map(g=>g===old?name:g);
+  for(const p of everyShop()){const d=data[p.id];if(!d)continue;if(d.group===old)d.group=name;if(d.also)d.also=swap(d.also)}
+  for(const id in gdraft)gdraft[id]=swap(gdraft[id]);
+  for(const u of gundo)for(const x of u.batch||[u])if(x.value)x.value=swap(x.value);
   if(group===old)group=gname=name;
   persist();done();draw();
  };
@@ -843,14 +858,15 @@ function renameGroup(old){
  box.cancel=done;box.onclick=e=>{if(e.target===box)done()};document.body.append(box);
 }
 const groups=()=>data._groups||[];
-const inGroup=p=>!group||data[p.id]?.group===group;
+const inGroup=p=>!group||inG(p.id,group);
 const shown=()=>ALL.filter(p=>inGroup(p)&&(!menuq||named(p)||matches(p).length));
 const everyShop=()=>[...BASE,...(data._added||[])];
 function refresh(){
  const gone=new Set(data._removed||[]);
  // 이름을 모르는 가게(캡처에서 못 읽은 칸)는 보여 주지 않음
  ALL=everyShop().filter(p=>!gone.has(p.id)&&nameOf(p));
- if(data._sort)ALL.sort((a,b)=>data._sort*nameOf(a).localeCompare(nameOf(b),'ko'));
+ // 정렬: 기본은 최근 등록한 가게부터, 2는 등록한 순서대로, ±1은 이름순
+ if(!data._sort)ALL.reverse();else if(data._sort!==2)ALL.sort((a,b)=>data._sort*nameOf(a).localeCompare(nameOf(b),'ko'));
  // 직접 등록한 가게는 처음 위치만 채움. 주소로 옮긴 위치를 덮어쓰지 않음
  for(const p of data._added||[])found[p.id]??=p.found;
 }
@@ -892,7 +908,7 @@ function mergeShared(keep=true,from=SHARED,force=false){
    const untouched=newMenu&&(f==='menu'||f==='menuDate')||(base[f]===undefined?blank(cur)||!!S.old?.[id]?.[f]?.includes(now):now===base[f]);
    if(untouched&&!(blank(v)&&blank(cur))){
     data[to]={...data[to],[f]:v};
-    if(f==='group'&&!(data._groups||[]).includes(v))data._groups=[...(data._groups||[]),v];
+    if(f==='group'||f==='also')for(const g of [].concat(v))if(g&&!(data._groups||[]).includes(g))data._groups=[...(data._groups||[]),g];
    }
    base[f]=canon(v);
   }
@@ -1229,6 +1245,17 @@ function pickOne(title,options,value){
   const rows=options.map(([v,l])=>{const b=el('button',{type:'button',className:'opt',onclick:()=>done(v)},el('i',{}),el('span',{},l));b.setAttribute('aria-pressed',v===value);return b});
   box.append(el('div',{className:'dbox'},el('p',{},title),el('div',{className:'opts'},...rows),
    el('div',{className:'dbtns'},el('button',{type:'button',textContent:'닫기',onclick:()=>done(null)}))));
+  box.cancel=()=>done(null);box.onclick=e=>{if(e.target===box)done(null)};document.body.append(box);
+ });
+}
+// 여러 개를 골라 '완료'
+function pickMany(title,options,values){
+ return new Promise(res=>{
+  document.activeElement?.blur();
+  const done=v=>{box.remove();res(v)},box=el('div',{className:'dlg'}),on=new Set(values);
+  const rows=options.map(o=>{const b=el('button',{type:'button',className:'opt many',onclick:()=>{on[on.has(o)?'delete':'add'](o);b.setAttribute('aria-pressed',on.has(o))}},el('i',{}),el('span',{},o));b.setAttribute('aria-pressed',on.has(o));return b});
+  box.append(el('div',{className:'dbox'},el('p',{},title),el('div',{className:'opts'},...rows),
+   el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:()=>done(null)}),el('button',{type:'button',className:'ok',textContent:'완료',onclick:()=>done(options.filter(o=>on.has(o)))}))));
   box.cancel=()=>done(null);box.onclick=e=>{if(e.target===box)done(null)};document.body.append(box);
  });
 }
@@ -1745,18 +1772,48 @@ function saveGroupName(){
 }
 // 연필 편집 화면의 완료: 고른 것을 한꺼번에 반영
 function finishGroup(){
- for(const [id,g] of Object.entries(gdraft))if(g!==data[id]?.group)save(id,{group:g});
+ for(const id in gdraft)if(changedGroups(id))save(id,groupFields(id,gdraft[id]));
  leaveGroups();
 }
 async function deleteGroup(){
  if(!await ask(`'${group}' 그룹을 삭제할까요? 가게는 남아요.`,'삭제'))return;
  data._groups=groups().filter(g=>g!==group);
- for(const p of everyShop())if(data[p.id]?.group===group)delete data[p.id].group;
+ for(const p of everyShop())if(inG(p.id,group))data[p.id]={...data[p.id],...groupFields(p.id,groupsOf(p.id).filter(g=>g!==group))};
  persist();pickGroup('');
 }
 function groupChips(one){
  const chip=(name,label)=>{const b=el('button',{type:'button',onclick:()=>pickGroup(name)},label);b.setAttribute('aria-pressed',!one&&group===name);return b};
- return el('div',{className:'chips'},chip('',`전체 ${ALL.length}`),...groups().map(g=>chip(g,`${g} ${ALL.filter(p=>data[p.id]?.group===g).length}`)));
+ return el('div',{className:'chips'},chip('',`전체 ${ALL.length}`),...groups().map(g=>{const b=chip(g,`${g} ${ALL.filter(p=>inG(p.id,g)).length}`);b.dataset.group=g;if(gmode!=='pick')dragChip(b);return b}));
+}
+// 그룹 이름을 꾹 누른 뒤 끌면 순서가 바뀜. 짧게 누르거나 바로 밀면 원래대로(고르기·옆으로 넘기기)
+function dragChip(b){
+ let timer,x0,y0,on=false;
+ b.addEventListener('contextmenu',e=>e.preventDefault());
+ b.addEventListener('touchstart',e=>{
+  const t=e.touches[0];x0=t.clientX;y0=t.clientY;on=false;clearTimeout(timer);
+  timer=setTimeout(()=>{on=true;b.classList.add('lift')},400);
+ },{passive:true});
+ b.addEventListener('touchmove',e=>{
+  const t=e.touches[0];
+  if(!on){if(Math.hypot(t.clientX-x0,t.clientY-y0)>8)clearTimeout(timer);return}
+  e.preventDefault();
+  const row=b.parentNode,r=row.getBoundingClientRect();
+  if(t.clientX>r.right-40)row.scrollLeft+=12;else if(t.clientX<r.left+40)row.scrollLeft-=12;
+  // 끄는 버튼은 그대로 두고 옆 버튼을 건너편으로 옮김 (끄는 버튼을 옮기면 손가락 입력이 끊길 수 있음)
+  for(const o of row.querySelectorAll('[data-group]')){
+   if(o===b)continue;
+   const q=o.getBoundingClientRect(),mid=q.left+q.width/2,before=o.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING;
+   if(before&&t.clientX<mid){b.after(o);break}
+   if(!before&&t.clientX>mid){b.before(o);break}
+  }
+ },{passive:false});
+ const end=e=>{
+  clearTimeout(timer);if(!on)return;
+  on=false;e.preventDefault();b.classList.remove('lift');
+  const order=[...b.parentNode.querySelectorAll('[data-group]')].map(o=>o.dataset.group);
+  data._groups=[...order,...groups().filter(g=>!order.includes(g))];persist();draw(false);
+ };
+ b.addEventListener('touchend',end);b.addEventListener('touchcancel',end);
 }
 const btn=(label,onclick)=>el('button',{type:'button',onclick},label);
 const PEN='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
@@ -1792,11 +1849,11 @@ function drawGroups(){
  }else if(gmode==='pick'){
   const del=btn('그룹 삭제',deleteGroup);del.className='del';
   const rows=ALL.map(p=>{
-   const now=groupNow(p.id),c=el('input',{type:'checkbox',checked:now===group,onchange:()=>{
-    gundo.push({id:p.id,had:p.id in gdraft,value:gdraft[p.id]});gdraft[p.id]=c.checked?group:undefined;
+   const now=groupsNow(p.id),c=el('input',{type:'checkbox',checked:now.includes(group),onchange:()=>{
+    gundo.push({id:p.id,had:p.id in gdraft,value:gdraft[p.id]});const rest=groupsNow(p.id).filter(g=>g!==group);gdraft[p.id]=c.checked?[...rest,group]:rest;
    }});
-   const row=el('label',{},c,el('span',{},nameOf(p)||'이름을 모르는 가게'),el('small',{},now&&now!==group?now:''));
-   row.dataset.name=(nameOf(p)||'').replace(/\s/g,'').toLowerCase();return row;
+   const row=el('label',{},c,el('span',{},nameOf(p)||'이름을 모르는 가게'),el('small',{},now.filter(g=>g!==group).join(', ')));
+   row.dataset.id=p.id;row.dataset.name=(nameOf(p)||'').replace(/\s/g,'').toLowerCase();return row;
   });
   const filter=()=>{const q=gq.replace(/\s/g,'').toLowerCase();for(const r of rows)r.hidden=!r.dataset.name.includes(q)};
   const search=el('input',{value:gq,placeholder:'가게 검색',enterKeyHint:'search',oninput:()=>{gq=search.value;filter()},onkeydown:e=>{if(e.key==='Enter')search.blur()}});search.setAttribute('aria-label','가게 검색');
@@ -1804,10 +1861,25 @@ function drawGroups(){
   // '선택 먼저'를 켜면 체크한 가게를 위로. 체크하는 동안에는 줄이 움직이지 않음
   const list=gfirst?[...rows].sort((a,b)=>b.querySelector('input').checked-a.querySelector('input').checked):rows;
   const first=el('button',{type:'button',className:'gfirst',onclick:()=>{gfirst=!gfirst;draw(false)}},'체크한 가게 위로 ↑');first.setAttribute('aria-pressed',gfirst);
+  // 전체 선택: 검색 중이면 검색에 걸린 가게만. 한 번에 바꾼 것은 뒤로가기 한 번에 되돌림
+  const every=el('input',{type:'checkbox'}),shownRows=()=>rows.filter(r=>!r.hidden);
+  const paintAll=()=>{const v=shownRows();every.checked=!!v.length&&v.every(r=>r.querySelector('input').checked)};
+  every.onchange=()=>{
+   const batch=[];
+   for(const r of shownRows()){
+    const id=r.dataset.id;if(groupsNow(id).includes(group)===every.checked)continue;
+    batch.push({id,had:id in gdraft,value:gdraft[id]});
+    const rest=groupsNow(id).filter(g=>g!==group);gdraft[id]=every.checked?[...rest,group]:rest;
+   }
+   if(batch.length)gundo.push({batch});draw(false);
+  };
+  const allRow=el('label',{className:'gall'},every,el('span',{},'전체 선택'));
+  search.addEventListener('input',paintAll);for(const r of rows)r.addEventListener('change',paintAll);paintAll();
   const done=btn('완료',finishGroup);done.className='ok';
   const add=btn('＋ 새 가게 추가',()=>{view('addView');addGroup=group});add.className='gadd';
   box.append(add,el('div',{className:'form gfind'},field(search),first),
    el('p',{className:'addr'},`'${group}'에 담을 가게를 체크하고 완료를 눌러 주세요.`),
+   el('div',{className:'picks gallbox'},allRow),
    el('div',{className:'picks'},...list),
    el('div',{className:'card-end'},del),
    el('div',{className:'gbar'},btn('취소',cancelGroups),done));
@@ -1815,9 +1887,14 @@ function drawGroups(){
 }
 // 가게 박스에서 그룹 바꾸기
 function groupSelect(id){
- const s=el('select',{onchange:()=>{save(id,{group:s.value||undefined});draw()}},el('option',{value:''},'그룹 없음'),...groups().map(g=>el('option',{value:g},g)));
- s.value=data[id]?.group||'';s.setAttribute('aria-label','그룹');
- return el('div',{className:'gsel'},'📁 그룹 ',s,selButton(s,'그룹 고르기'));
+ const names=groupsOf(id).join(', ')||'그룹 없음';
+ const btn2=el('button',{type:'button',className:'selbtn',textContent:names,onclick:async()=>{
+  const v=await pickMany('그룹 고르기',groups(),groupsOf(id));if(!v)return;
+  // 원래 있던 순서는 그대로, 새로 고른 것은 뒤에
+  const had=groupsOf(id);save(id,groupFields(id,[...had.filter(g=>v.includes(g)),...v.filter(g=>!had.includes(g))]));draw();
+ }});
+ btn2.setAttribute('aria-label','그룹');
+ return el('div',{className:'gsel'},'📁 그룹 ',btn2);
 }
 function draw(move=true){
  refresh();
@@ -2037,7 +2114,7 @@ const bkPut=entry=>bkQueue(async()=>{
   if(add.length)await imgTx(s=>{for(const p of add)s.put({id:p.id,url:p.url})});
   photos=photos.map(({url,...rest})=>rest);
  }
- await bkTx(s=>{s.put({...entry,photos})});
+ await bkTx(s=>{s.put(photos?{...entry,photos}:entry)});
 });
 // 어느 백업에도 없는 사진은 지움
 const bkClean=()=>bkQueue(async()=>{
@@ -2367,8 +2444,8 @@ function openPicker({title,hint,items,chips=[],multi,done}){
  const close=el('button',{type:'button',className:'pclose',textContent:'✕',onclick:()=>box.remove()});close.setAttribute('aria-label','닫기');
  const box=el('div',{className:'picker'},el('div',{className:'phead'},el('b',{},title),close),field(input),...(chips.length?[bar]:[]),list,...(multi?[ok]:[]));
  const paint=()=>{
-  bar.replaceChildren(...[['','전체'],...chips.map(c=>[c,c])].map(([k,n])=>{const l=`${n} ${items.filter(x=>!k||x.chip===k).length}`;const b=btn(l,()=>{chip=k;paint()});b.setAttribute('aria-pressed',chip===k);return b}));
-  const hit=items.filter(x=>(!chip||x.chip===chip)&&(!q||norm(x.find||x.text).includes(q)));
+  bar.replaceChildren(...[['','전체'],...chips.map(c=>[c,c])].map(([k,n])=>{const l=`${n} ${items.filter(x=>!k||[].concat(x.chip).includes(k)).length}`;const b=btn(l,()=>{chip=k;paint()});b.setAttribute('aria-pressed',chip===k);return b}));
+  const hit=items.filter(x=>(!chip||[].concat(x.chip).includes(chip))&&(!q||norm(x.find||x.text).includes(q)));
   list.replaceChildren(...(hit.length?hit.map(x=>{
    const row=el('button',{type:'button',className:'prow',disabled:!!x.off,onclick:()=>{
     if(!multi){box.remove();done([x.key]);return}
@@ -2385,7 +2462,7 @@ function openPicker({title,hint,items,chips=[],multi,done}){
 function pickShop({multi,taken=[],day,done,again}){
  const items=[...ALL].filter(p=>nameOf(p)).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'ko')).map(p=>{
   const d=data[p.id]||{};
-  return {key:p.id,text:nameOf(p),sub:d.memo?.trim()||d.group||'',chip:d.group||'',dot:d.done?'done':typeOf(p.id),off:!again&&taken.includes(p.id),
+  return {key:p.id,text:nameOf(p),sub:d.memo?.trim()||groupsOf(p.id).join(', '),chip:groupsOf(p.id),dot:d.done?'done':typeOf(p.id),off:!again&&taken.includes(p.id),
    tag:taken.includes(p.id)?'담음':day&&closedToday(p.id,day)?'휴무':'',find:`${nameOf(p)} ${d.memo||''} ${(d.menu||[]).map(m=>parts(m).n).join(' ')}`};
  });
  openPicker({title:multi?'가게 추가':'가게 고르기',hint:'가게, 메뉴, 메모 검색',items,chips:groups(),multi,done});
@@ -2637,7 +2714,7 @@ function routeLayer(m,box,p,tap,only=false){
   if(!box.isConnected)return;
   box.classList.toggle('near',(m.getLevel?.()??4)<=5);
   for(const o of pins){
-   const show=only?inRoute(o.id):!chip||data[o.id]?.group===chip||inRoute(o.id);
+   const show=only?inRoute(o.id):!chip||inG(o.id,chip)||inRoute(o.id);
    if(show!==(o.show!==false))o.ov.setMap(show?m:null);
    o.show=show;
   }
@@ -2672,7 +2749,7 @@ function routeLayer(m,box,p,tap,only=false){
  };
  const fit=()=>{
   const mine=p.stops.map(s=>s.shop).filter(id=>found[id]);
-  const ids=chip?shops.filter(id=>data[id]?.group===chip):mine.length?mine:shops;
+  const ids=chip?shops.filter(id=>inG(id,chip)):mine.length?mine:shops;
   if(!ids.length)return;
   if(ids.length===1){m.setLevel(3);m.setCenter(at(ids[0]));return}
   const b=new kakao.maps.LatLngBounds();ids.forEach(id=>b.extend(at(id)));m.setBounds(b,58,48,40,32);
@@ -2746,7 +2823,7 @@ function mapEdit(p){
     el('i',{className:'pdot '+typeOf(id)}),el('span',{},shopName(id),...(closedToday(id,planDay(p))?[el('em',{},'휴무')]:[])),el('b',{},order(id)||'＋'))),
    el('button',{type:'button',className:'mclose',textContent:'닫기',onclick:()=>menu.hidden=true}));
  };
- const chips=()=>bar.replaceChildren(...['',...groups()].map(g=>{const b=btn(`${g||'전체'} ${ALL.filter(p=>!g||data[p.id]?.group===g).length}`,()=>{chip=g;menu.hidden=true;chips();layer?.filter(g)});b.setAttribute('aria-pressed',chip===g);return b}));
+ const chips=()=>bar.replaceChildren(...['',...groups()].map(g=>{const b=btn(`${g||'전체'} ${ALL.filter(p=>!g||inG(p.id,g)).length}`,()=>{chip=g;menu.hidden=true;chips();layer?.filter(g)});b.setAttribute('aria-pressed',chip===g);return b}));
  chips();drawStops();
  requestAnimationFrame(()=>{
   if(!box.isConnected)return;
@@ -3024,12 +3101,12 @@ function logForm(f){
 const UI='tomato-ui';
 let last={};
 try{last=JSON.parse(localStorage.getItem(UI))||{}}catch(e){}
-// 앱을 새로 켜면 전체 그룹·지도 탭·이름순에서 시작. 쓰던 글은 남김
+// 앱을 새로 켜면 전체 그룹·지도 탭·최근 등록순에서 시작. 쓰던 글은 남김
 if(window.Android?.takeFresh?.()){
  // 기록 탭은 계획·먹은 기록 모두 접힌 상태로 시작. 빈 작성칸은 닫고, 적던 것이 있으면 남김
  const draft=last.rec?.form;
  last={pending:last.pending,noteDraft:last.noteDraft,kw:last.kw,rec:{form:draft&&(draft.visits?.length||draft.memo?.trim())?draft:null,shut:Object.fromEntries(logs().map(l=>[l.id,true]))}};
- data._sort=1;persist();
+ delete data._sort;persist();
 }
 let lastMap=last.m;
 function saveUI(){
@@ -3054,7 +3131,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/206;
+const PAGE=/*PAGE*/207;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;
@@ -3196,7 +3273,7 @@ function buildShared(prev){
  const shops={},memo={};
  for(const id of ids){
   const x=data[id]||{},o={};
-  for(const f of ['name','type','menu','menuDate','info','group'])if(x[f]!=null)o[f]=x[f];
+  for(const f of ['name','type','menu','menuDate','info','group','also'])if(x[f]!=null)o[f]=x[f];
   shops[id]=o;
  }
  for(const id of ids)if(data[id]?.memo?.trim())memo[id]=data[id].memo;
@@ -3216,7 +3293,7 @@ function askSecret(msg,hint,ok='저장'){
 const askToken=()=>askSecret('GitHub 키를 한 번만 넣어 주세요. 이 휴대폰에만 저장돼요.','GitHub 키 붙여넣기');
 // 지금 올라가 있는 것과 비교해 바뀐 부분만 뽑음
 function shareChanges(prev,next){
- const F={name:'이름',type:'종류',menu:'메뉴',menuDate:'메뉴 날짜',info:'매장 정보',group:'그룹'};
+ const F={name:'이름',type:'종류',menu:'메뉴',menuDate:'메뉴 날짜',info:'매장 정보',group:'그룹',also:'추가 그룹'};
  const norm=v=>v==null||v===''||(Array.isArray(v)&&!v.length)?'':JSON.stringify(stable(v));
  const old=new Map((prev.added||[]).map(a=>[a.id,a])),now=new Map(next.added.map(a=>[a.id,a]));
  const gone=new Set([...(data._removed||[]),...(data._purged||[])]);

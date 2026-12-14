@@ -2998,7 +2998,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/200;
+const PAGE=/*PAGE*/201;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;
@@ -3116,11 +3116,12 @@ async function checkNow(){
    {key:'app',label:newer?'앱 업데이트':'앱 업데이트 (최신이에요)',on:newer,off:!newer},
    {key:'shop',label:newShop?'가게 정보 (새 소식)':'가게 정보',on:true}]);
   if(!pick||!(pick.app||pick.shop))return;
+  const before=new Set(ALL.map(p=>p.id));
   if(pick.shop){
    const w=busy('가게 정보를 불러오는 중이에요…',60000);
    try{await getShops(fresh,w.set)}catch(e){w.close();return await say('가게 정보를 받지 못했어요. 인터넷 연결을 확인해 주세요.')}
    w.close();
-   if(!pick.app)return await say(`가게 정보를 받았어요. (${ALL.length}곳)`);
+   if(!pick.app)return await say(`가게 정보를 받았어요. 총 ${ALL.length}곳 (새로 ${ALL.filter(p=>!before.has(p.id)).length}곳)`);
   }
   if(!pick.app)return;
   // 가게를 이미 받았으면 백업은 그때 했음. 가게를 고르지 않았으면 새 화면에 든 가게 정보는 합치지 않음
@@ -3230,7 +3231,7 @@ async function upload(){
 }
 // 앱 초기화: 가게·메모·기록·사진·설정을 모두 지움. 처음부터 든 가게도 '지운 가게'로 적어 다시 안 나오게 함
 async function wipeAll(){
- if(!await ask('모든 가게·메모·기록·사진이 지워지고 되돌릴 수 없어요.\n저장해 둔 백업은 남아요.\n초기화할까요?','초기화'))return;
+ if(!await ask('모든 가게·메모·기록·사진이 지워져요.\n되돌릴 수 없어요.\n저장해 둔 백업은 남아요.\n초기화할까요?','초기화'))return;
  wiped=true;
  const base=BASE.map(p=>p.id),seen=[...(SHARED?.added||[]).map(a=>a.id),...Object.keys(SHARED?.shops||{})];
  data={_removed:base,_purged:[...base],_seen:[...new Set(seen)],_wiped:true};

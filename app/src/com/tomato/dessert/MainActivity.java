@@ -310,8 +310,10 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() { public void run() { if (waiting) announce(); } });
       }
       @JavascriptInterface public void applyUpdate() {
-        runOnUiThread(new Runnable() { public void run() { waiting = false; loadPage(); } });
+        runOnUiThread(new Runnable() { public void run() { waiting = false; updater.accept(); loadPage(); } });
       }
+      // 이 APK는 누르기 전까지 새 버전을 적용하지 않음
+      @JavascriptInterface public boolean holds() { return true; }
       @JavascriptInterface public void exit() {
         runOnUiThread(new Runnable() { public void run() { finish(); } });
       }

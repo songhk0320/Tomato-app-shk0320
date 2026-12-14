@@ -725,6 +725,7 @@ body .recpick label.rsel{display:flex;align-items:center;gap:8px;margin:0;paddin
 .recpick input{width:17px;height:17px;margin:0;flex:none;accent-color:var(--tomato)}
 .recpick .rsel span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .recpick .rsel small{flex:none;font-size:12px;color:var(--sub)}
+.recpick .rsel em{display:block;font-style:normal;font-size:12px;color:var(--sub);margin-top:1px}
 .recpick .rsel.off{opacity:.5}
 body .recpick label.rshead{border-bottom:1px solid var(--line)}
 .recpick label.rsel~label.rshead{margin-top:10px}
@@ -2562,6 +2563,8 @@ const recState={sub:'plan',open:null,form:null};
 const today8=()=>new Date().toLocaleDateString('sv-SE');
 const dayLabel=d=>{const t=new Date(d+'T12:00');return isNaN(t)?'날짜 없음':`${t.getMonth()+1}/${t.getDate()} (${'일월화수목금토'[t.getDay()]})`};
 const money=n=>n.toLocaleString('ko-KR')+'원';
+// 고르는 화면에서는 연도까지
+const fullDay=d=>{const t=new Date(d+'T12:00');return isNaN(t)?'날짜 없음':`${d.replaceAll('-','.')} (${'일월화수목금토'[t.getDay()]})`};
 const newId=k=>k+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const shopOf=id=>ALL.find(p=>p.id===id);
 const shopName=(id,old)=>{const p=shopOf(id);return (p&&nameOf(p))||old||'삭제한 가게'};
@@ -3072,7 +3075,7 @@ function loadPlan(){
     }
     openForm(next);
    }},
-   el('b',{},p.title?.trim()||'이름 없는 계획'),el('small',{},`${p.date?dayLabel(p.date)+' · ':''}${p.stops.length}곳`)))),
+   el('b',{},p.title?.trim()||'이름 없는 계획'),el('small',{},`${p.date?fullDay(p.date)+' · ':''}${p.stops.length}곳`)))),
   el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:close}))));
  document.body.append(box);
 }
@@ -3091,7 +3094,7 @@ function pickReceipt(){
  const sub=l=>`${l.length}번 · ${money(l.reduce((n,x)=>n+x.total,0))}`;
  const rows=[['전체 기록',sub(all),()=>showReceipt(all,'전체')]];
  for(const f of data._lfolders||[]){const l=all.filter(x=>x.folder===f);if(l.length)rows.push(['📁 '+f,sub(l),()=>showReceipt(l,f)])}
- for(const l of [...all].reverse())rows.push([dayLabel(l.date),`${paidVisits(l).length}곳 · ${money(l.total)}`,()=>showReceipt([l],l.date)]);
+ for(const l of [...all].reverse())rows.push([fullDay(l.date),`${paidVisits(l).length}곳 · ${money(l.total)}`,()=>showReceipt([l],l.date)]);
  listBox('어떤 기록을 내보낼까요?',rows);
 }
 // 기록들을 감열지 영수증처럼 그림
@@ -3193,7 +3196,7 @@ async function showReceipt(list,title){
 function pickPlan(){
  const all=plans().filter(p=>p.stops.length).sort((a,b)=>b.date.localeCompare(a.date));
  if(!all.length){say('내보낼 계획이 없어요.');return}
- listBox('어떤 계획을 내보낼까요?',all.map(p=>[p.title||'빵투어',`${dayLabel(p.date)} · ${p.stops.length}곳`,()=>showPlan(p)]));
+ listBox('어떤 계획을 내보낼까요?',all.map(p=>[p.title||'빵투어',`${fullDay(p.date)} · ${p.stops.length}곳`,()=>showPlan(p)]));
 }
 function drawPlan(p,logo){
  const W=720,L=36,R=W-36,ops=[],font=n=>`700 ${n}px Pretendard,sans-serif`;
@@ -3339,7 +3342,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/226;
+const PAGE=/*PAGE*/227;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;
@@ -3583,11 +3586,11 @@ function pickRecords(got){
   };
   const where=l=>{const n=visitsOf(l).map(v=>shopName(v.shop,v.name));return n.length>1?`${n[0]} 외 ${n.length-1}곳`:n[0]||''};
   const list=el('div',{className:'chg recpick'});
-  for(const [key,title,info] of [['_plans','빵투어 계획',p=>[p.title||'빵투어',`${dayLabel(p.date)} · ${p.stops.length}곳`]],['_logs','먹은 기록',l=>[where(l),dayLabel(l.date)]]]){
+  for(const [key,title,info] of [['_plans','빵투어 계획',p=>[p.title||'빵투어',`${fullDay(p.date)} · ${p.stops.length}곳`]],['_logs','먹은 기록',l=>[where(l),fullDay(l.date)]]]){
    const have=new Map((data[key]||[]).map(x=>[x.id,x]));
    const rows=[...(got[key]||[])].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>{
     const mine=have.get(x.id),old=!!mine&&recBody(mine)===recBody(x),changed=!!mine&&!old,c=el('input',{type:'checkbox',disabled:old,onchange:refresh}),[main,sub]=info(x);
-    return {x,c,row:el('label',{className:'rsel'+(old?' off':'')},c,el('span',{},main),el('small',{className:changed?'rnew':''},old?'이미 있어요':changed?'수정됨':sub))};
+    return {x,c,row:el('label',{className:'rsel'+(old?' off':'')},c,el('span',{},main,el('em',{},sub)),el('small',{className:changed?'rnew':''},old?'이미 있어요':changed?'수정됨':''))};
    });
    const all=el('input',{type:'checkbox',disabled:!rows.some(r=>!r.c.disabled),onchange:()=>{for(const r of rows)if(!r.c.disabled)r.c.checked=all.checked;refresh()}});
    groups.push({key,rows,all});

@@ -730,6 +730,7 @@ body .recpick label.rshead{border-bottom:1px solid var(--line)}
 body .recpick .rnone{margin:8px 0;font-size:13px;color:var(--sub)}
 .pstop .brief p.lmemo{margin-bottom:4px}
 body .picker .padd{flex:none;width:100%;min-height:0;margin:0 0 8px;padding:10px;font-size:14px;font-weight:700;border:1px dashed var(--tomato);border-radius:12px;background:#fff;color:var(--tomato)}
+.recpick .rsel small.rnew{color:var(--tomato)}
 </style>
 </head>
 <body>
@@ -3263,7 +3264,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/217;
+const PAGE=/*PAGE*/218;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;
@@ -3478,13 +3479,20 @@ async function restoreRecords(quiet){
  // 지금 있는 기록은 두고, 고른 것만 더함 (담겨 있던 폴더도 같이)
  for(const [key,fk] of [['_plans','_pfolders'],['_logs','_lfolders']]){
   if(!chosen[key].length)continue;
-  data[key]=[...(data[key]||[]),...chosen[key]];
+  // 이미 있던 기록은 그 자리에서 새 내용으로 바꿈 (내가 넣어 둔 폴더는 그대로)
+  const next=new Map(chosen[key].map(x=>[x.id,x])),ids=new Set((data[key]||[]).map(x=>x.id));
+  data[key]=[...(data[key]||[]).map(x=>next.has(x.id)?{...next.get(x.id),folder:x.folder||next.get(x.id).folder}:x),...chosen[key].filter(x=>!ids.has(x.id))];
   const used=new Set(chosen[key].map(x=>x.folder).filter(Boolean)),have=data[fk]||[];
   data[fk]=[...have,...(got[fk]||[]).filter(f=>used.has(f)&&!have.includes(f))];
  }
  persist();
  draw();if(!$('recView').hidden)renderRec();
  await say(`빵투어 계획 ${chosen._plans.length}개, 먹은 기록 ${chosen._logs.length}개를 불러왔어요.`);
+}
+// 내용이 같은지 볼 때는 폴더, 빈칸, 수량 1처럼 뜻이 없는 차이는 뺌
+function recBody(x){
+ const clean=v=>Array.isArray(v)?v.map(clean):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().filter(k=>k!=='folder'&&!(k==='q'&&v[k]===1)&&v[k]!=null&&v[k]!==''&&!(Array.isArray(v[k])&&!v[k].length)).map(k=>[k,clean(v[k])])):v;
+ return JSON.stringify(clean(x));
 }
 // 올려 둔 기록을 계획 / 먹은 기록으로 나눠 보여주고 고르게 함
 function pickRecords(got){
@@ -3499,10 +3507,10 @@ function pickRecords(got){
   const where=l=>{const n=visitsOf(l).map(v=>shopName(v.shop,v.name));return n.length>1?`${n[0]} 외 ${n.length-1}곳`:n[0]||''};
   const list=el('div',{className:'chg recpick'});
   for(const [key,title,info] of [['_plans','빵투어 계획',p=>[p.title||'빵투어',`${dayLabel(p.date)} · ${p.stops.length}곳`]],['_logs','먹은 기록',l=>[where(l),dayLabel(l.date)]]]){
-   const have=new Set((data[key]||[]).map(x=>x.id));
+   const have=new Map((data[key]||[]).map(x=>[x.id,x]));
    const rows=[...(got[key]||[])].sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>{
-    const old=have.has(x.id),c=el('input',{type:'checkbox',disabled:old,onchange:refresh}),[main,sub]=info(x);
-    return {x,c,row:el('label',{className:'rsel'+(old?' off':'')},c,el('span',{},main),el('small',{},old?'이미 있어요':sub))};
+    const mine=have.get(x.id),old=!!mine&&recBody(mine)===recBody(x),changed=!!mine&&!old,c=el('input',{type:'checkbox',disabled:old,onchange:refresh}),[main,sub]=info(x);
+    return {x,c,row:el('label',{className:'rsel'+(old?' off':'')},c,el('span',{},main),el('small',{className:changed?'rnew':''},old?'이미 있어요':changed?'수정됨':sub))};
    });
    const all=el('input',{type:'checkbox',disabled:!rows.some(r=>!r.c.disabled),onchange:()=>{for(const r of rows)if(!r.c.disabled)r.c.checked=all.checked;refresh()}});
    groups.push({key,rows,all});

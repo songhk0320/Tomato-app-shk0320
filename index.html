@@ -2345,7 +2345,7 @@ addEventListener('touchend',e=>{
 let today=new Date().toDateString();
 function tick(){
  if(today!==new Date().toDateString()){today=new Date().toDateString();draw()}
- else{document.querySelectorAll('.status').forEach(paintStatus);document.querySelectorAll('.pin').forEach(paintEnded)}
+ else{document.querySelectorAll('.status').forEach(paintStatus);document.querySelectorAll('.pin[data-pin]').forEach(paintEnded)}
 }
 setInterval(tick,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
@@ -3264,7 +3264,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/218;
+const PAGE=/*PAGE*/219;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

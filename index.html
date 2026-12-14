@@ -712,6 +712,11 @@ body #listView>.mini #shopSortBtn{padding:5px 24px 5px 10px}
 body .gsel .selbtn{min-width:0;overflow:hidden;text-overflow:ellipsis}
 body .dbox .opt.many i{border-radius:4px}
 body .dbox .opt.many[aria-pressed=true] i{border-width:1.5px;border-color:var(--tomato);background:var(--tomato) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.8' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E") center/12px no-repeat}
+.chips [data-group].lift{position:relative;z-index:5;opacity:.95}
+.gtop{display:flex;gap:6px;align-items:stretch;margin-bottom:8px}
+body #listGroups .gtop>button.gadd{flex:1;width:auto;min-width:0;margin:0}
+body #listGroups .gtop>button.add-group{flex:none;width:auto;min-height:0;margin:0;padding:10px 16px;font-size:14px;font-weight:700;border:1px dashed var(--tomato);border-radius:12px;background:#fff;color:var(--tomato);white-space:nowrap}
+body #listGroups .gtop>button.gadd{font-weight:700}
 </style>
 </head>
 <body>
@@ -1787,31 +1792,44 @@ function groupChips(one){
 }
 // 그룹 이름을 꾹 누른 뒤 끌면 순서가 바뀜. 짧게 누르거나 바로 밀면 원래대로(고르기·옆으로 넘기기)
 function dragChip(b){
- let timer,x0,y0,on=false;
+ let timer,x0,y0,on=false,grab=0,x=0,tx=0;
  b.addEventListener('contextmenu',e=>e.preventDefault());
  b.addEventListener('touchstart',e=>{
-  const t=e.touches[0];x0=t.clientX;y0=t.clientY;on=false;clearTimeout(timer);
-  timer=setTimeout(()=>{on=true;b.classList.add('lift')},400);
+  const t=e.touches[0];x0=x=t.clientX;y0=t.clientY;on=false;clearTimeout(timer);
+  timer=setTimeout(()=>{on=true;tx=0;grab=x-b.getBoundingClientRect().left;b.classList.add('lift')},400);
  },{passive:true});
+ // 잡은 버튼은 손가락을 그대로 따라감
+ const follow=()=>{const slot=b.getBoundingClientRect().left-tx;tx=x-grab-slot;b.style.transform=`translateX(${tx}px) scale(1.03)`};
+ // 자리를 내주는 버튼은 예전 위치에서 새 위치로 미끄러짐
+ const slide=(o,move)=>{
+  const from=o.getBoundingClientRect().left;o.style.transition='none';o.style.transform='';move();
+  o.style.transform=`translateX(${from-o.getBoundingClientRect().left}px)`;o.getBoundingClientRect();
+  o.style.transition='transform .2s ease';o.style.transform='';
+ };
  b.addEventListener('touchmove',e=>{
-  const t=e.touches[0];
-  if(!on){if(Math.hypot(t.clientX-x0,t.clientY-y0)>8)clearTimeout(timer);return}
+  const t=e.touches[0];x=t.clientX;
+  if(!on){if(Math.hypot(x-x0,t.clientY-y0)>8)clearTimeout(timer);return}
   e.preventDefault();
   const row=b.parentNode,r=row.getBoundingClientRect();
-  if(t.clientX>r.right-40)row.scrollLeft+=12;else if(t.clientX<r.left+40)row.scrollLeft-=12;
-  // 끄는 버튼은 그대로 두고 옆 버튼을 건너편으로 옮김 (끄는 버튼을 옮기면 손가락 입력이 끊길 수 있음)
+  if(x>r.right-40)row.scrollLeft+=8;else if(x<r.left+40)row.scrollLeft-=8;
+  // 끄는 버튼의 앞쪽 끝이 옆 버튼 가운데를 넘으면 옆 버튼을 건너편으로 옮김
+  const left=x-grab,right=left+b.offsetWidth;
   for(const o of row.querySelectorAll('[data-group]')){
    if(o===b)continue;
    const q=o.getBoundingClientRect(),mid=q.left+q.width/2,before=o.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING;
-   if(before&&t.clientX<mid){b.after(o);break}
-   if(!before&&t.clientX>mid){b.before(o);break}
+   if(before&&left<mid){slide(o,()=>b.after(o));break}
+   if(!before&&right>mid){slide(o,()=>b.before(o));break}
   }
+  follow();
  },{passive:false});
  const end=e=>{
   clearTimeout(timer);if(!on)return;
-  on=false;e.preventDefault();b.classList.remove('lift');
-  const order=[...b.parentNode.querySelectorAll('[data-group]')].map(o=>o.dataset.group);
-  data._groups=[...order,...groups().filter(g=>!order.includes(g))];persist();draw(false);
+  on=false;e.preventDefault();
+  const row=b.parentNode,order=[...row.querySelectorAll('[data-group]')].map(o=>o.dataset.group);
+  data._groups=[...order,...groups().filter(g=>!order.includes(g))];persist();
+  // 놓으면 제자리로 스르륵 들어간 뒤에 다시 그림
+  b.style.transition='transform .16s ease';b.style.transform='';b.classList.remove('lift');
+  setTimeout(()=>draw(false),180);
  };
  b.addEventListener('touchend',end);b.addEventListener('touchcancel',end);
 }
@@ -1829,7 +1847,8 @@ function drawGroups(){
  if(groups().length)top.append(penBtn());
  $('mapGroups').replaceChildren(top);
  const box=$('listGroups'),chips=groupChips(!!solo);
- if(!groups().length||gmode==='pick')chips.append(el('button',{type:'button',className:'add-group',onclick:()=>{gmode='new';gname='';draw(false);box.querySelector('input').focus()}},'＋ 그룹'));
+ const plus=el('button',{type:'button',className:'add-group',onclick:()=>{gmode='new';gname='';draw(false);box.querySelector('input').focus()}},'＋ 그룹');
+ if(!groups().length&&gmode!=='pick')chips.append(plus);
  // 편집 중에는 그룹 이름을 눌러 고칠 그룹을 바꿈
  if(gmode==='pick'){
   [...chips.children].forEach((b,i)=>{
@@ -1877,7 +1896,7 @@ function drawGroups(){
   search.addEventListener('input',paintAll);for(const r of rows)r.addEventListener('change',paintAll);paintAll();
   const done=btn('완료',finishGroup);done.className='ok';
   const add=btn('＋ 새 가게 추가',()=>{view('addView');addGroup=group});add.className='gadd';
-  box.append(add,el('div',{className:'form gfind'},field(search),first),
+  box.append(el('div',{className:'gtop'},plus,add),el('div',{className:'form gfind'},field(search),first),
    el('p',{className:'addr'},`'${group}'에 담을 가게를 체크하고 완료를 눌러 주세요.`),
    el('div',{className:'picks gallbox'},allRow),
    el('div',{className:'picks'},...list),
@@ -3131,7 +3150,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/207;
+const PAGE=/*PAGE*/208;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

@@ -2006,29 +2006,74 @@ function onShared(){
 }
 // ── 백업 저장·불러오기 ──
 // 앱 안 백업은 따로 둔 저장소에 보관 (앱을 초기화해도 남음)
-const BKMAX=10;
+const BKMAX=100;
 const bkDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('tomato-backups',1);r.onupgradeneeded=()=>r.result.createObjectStore('b',{keyPath:'at'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 async function bkTx(work){
  const db=await bkDB();
  return new Promise((ok,no)=>{const t=db.transaction('b','readwrite'),r=work(t.objectStore('b'));t.oncomplete=()=>{db.close();ok(r?.result)};t.onabort=t.onerror=()=>{db.close();no(t.error)}});
 }
-const bkList=async()=>(await bkTx(s=>s.getAll())).sort((a,b)=>b.at-a.at);
+// 사진 파일은 따로 한 번만 저장하고, 백업에는 어떤 사진인지(번호와 후기)만 적음
+const imgDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('tomato-backup-img',1);r.onupgradeneeded=()=>r.result.createObjectStore('i',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function imgTx(work){
+ const db=await imgDB();
+ return new Promise((ok,no)=>{const t=db.transaction('i','readwrite'),r=work(t.objectStore('i'));t.oncomplete=()=>{db.close();ok(r?.result)};t.onabort=t.onerror=()=>{db.close();no(t.error)}});
+}
+// 저장과 정리가 겹치지 않게 차례로 처리
+let bkChain=Promise.resolve();
+const bkQueue=job=>{const r=bkChain.then(job);bkChain=r.catch(()=>{});return r};
+const bkPut=entry=>bkQueue(async()=>{
+ let photos=entry.photos;
+ if(photos){
+  const have=new Set(await imgTx(s=>s.getAllKeys()));
+  const add=photos.filter(p=>p.url&&!have.has(p.id));
+  if(add.length)await imgTx(s=>{for(const p of add)s.put({id:p.id,url:p.url})});
+  photos=photos.map(({url,...rest})=>rest);
+ }
+ await bkTx(s=>{s.put({...entry,photos})});
+});
+// 어느 백업에도 없는 사진은 지움
+const bkClean=()=>bkQueue(async()=>{
+ const used=new Set((await bkTx(s=>s.getAll())).flatMap(b=>(b.photos||[]).map(p=>p.id)));
+ const old=(await imgTx(s=>s.getAllKeys())).filter(id=>!used.has(id));
+ if(old.length)await imgTx(s=>{for(const id of old)s.delete(id)});
+});
+const bkDelete=async at=>{await bkTx(s=>{s.delete(at)});await bkClean()};
+// 불러오거나 내보낼 때 사진을 다시 붙임
+async function bkFull(b){
+ if(!b.photos)return b;
+ const all=[];
+ for(const p of b.photos){const url=p.url||(await imgTx(s=>s.get(p.id)))?.url;if(url)all.push({...p,url})}
+ return {...b,photos:all};
+}
+async function bkList(){
+ const list=(await bkTx(s=>s.getAll())).sort((a,b)=>b.at-a.at);
+ // 예전 방식(백업마다 사진이 통째로 든 것)은 한 번만 옮겨 담음
+ for(const b of list)if(b.photos?.some(p=>p.url)){await bkPut(b);b.photos=b.photos.map(({url,...rest})=>rest)}
+ return list;
+}
 const bkWhen=at=>{const d=new Date(at),two=n=>String(n).padStart(2,'0');return `${d.getFullYear()}.${two(d.getMonth()+1)}.${two(d.getDate())} (${'일월화수목금토'[d.getDay()]}) ${two(d.getHours())}:${two(d.getMinutes())}`};
 const backupNow=()=>({app:'tomato-dessert',date:new Date().toLocaleDateString('sv-SE'),data:JSON.parse(JSON.stringify(data)),photos});
 $('bk').onclick=async()=>{
  const at=Date.now(),shops=ALL.length,logs=(data._logs||[]).length;
  try{
-  await bkTx(s=>{s.put({at,shops,logs,...backupNow()})});
+  await bkPut({at,shops,logs,...backupNow()});
   await trimBackups();
  }catch(e){return say('저장하지 못했어요. 휴대폰 저장 공간을 확인해 주세요.')}
  say(`백업했어요.\n${bkWhen(at)}`);
 };
 // 파일은 앱을 지우거나 휴대폰을 바꿀 때 씀. 여러 개를 고르면 파일 하나에 묶음
-function writeFile(list){
+async function writeFile(saved){
  const day=new Date().toLocaleDateString('sv-SE');
  const one=b=>({app:'tomato-dessert',date:b.date,data:b.data,photos:b.photos});
- if(list.length===1)Android.saveBackup(JSON.stringify(one(list[0])),`tomato-backup-${list[0].date}.json`);
- else Android.saveBackup(JSON.stringify({app:'tomato-dessert',bundle:list.map(b=>({...one(b),at:b.at,auto:b.auto}))}),`tomato-backup-${day}-${list.length}개.json`);
+ try{
+  if(saved.length===1){const b=await bkFull(saved[0]);return Android.saveBackup(JSON.stringify(one(b)),`tomato-backup-${b.date}.json`)}
+  const images={},bundle=[];
+  for(const b of saved){
+   for(const p of (await bkFull(b)).photos||[])images[p.id]=p.url;
+   bundle.push({...one(b),photos:b.photos?.map(({url,...rest})=>rest),at:b.at,auto:b.auto});
+  }
+  Android.saveBackup(JSON.stringify({app:'tomato-dessert',bundle,images}),`tomato-backup-${day}-${saved.length}개.json`);
+ }catch(e){say('파일로 내보내지 못했어요. 개수를 줄여서 다시 해 주세요.')}
 }
 function exportBackup(saved){
  if(!window.Android){say('앱에서만 쓸 수 있어요.');return}
@@ -2047,11 +2092,12 @@ function exportBackup(saved){
  paint();box.cancel=close;box.onclick=e=>{if(e.target===box)close()};document.body.append(box);
 }
 // 여러 백업이 든 파일은 지금 내용을 바꾸지 않고 목록에 넣기만 함
-async function importBundle(items){
+async function importBundle(items,images={}){
+ items=items.map(b=>b?.photos?{...b,photos:b.photos.map(p=>p&&!p.url?{...p,url:images[p.id]}:p)}:b);
  const list=items.filter(b=>validBackup({...b,app:'tomato-dessert'})&&Number.isFinite(b.at));
  if(!list.length)return say('이 앱의 백업 파일이 아니에요.');
  try{
-  for(const b of list)await bkTx(s=>{s.put({at:b.at,date:String(b.date||''),data:b.data,photos:b.photos,shops:shopCount(b.data),logs:(b.data._logs||[]).length,auto:!!b.auto})});
+  for(const b of list)await bkPut({at:b.at,date:String(b.date||''),data:b.data,photos:b.photos,shops:shopCount(b.data),logs:(b.data._logs||[]).length,auto:!!b.auto});
   await trimBackups();
  }catch(e){return say('저장하지 못했어요. 휴대폰 저장 공간을 확인해 주세요.')}
  await say(`백업 ${list.length}개를 목록에 넣었어요.`);
@@ -2065,16 +2111,18 @@ function autoBackup(){
   const key=d=>{const x={...d};delete x._from;return JSON.stringify(x)};
   const last=(await bkList())[0];
   if(last&&key(last.data)===key(snap))return;
-  await bkTx(s=>{s.put({app:'tomato-dessert',at:Date.now(),auto:true,date:new Date().toLocaleDateString('sv-SE'),data:snap,shops:shopCount(snap),logs:(snap._logs||[]).length})});
+  await bkPut({app:'tomato-dessert',at:Date.now(),auto:true,date:new Date().toLocaleDateString('sv-SE'),data:snap,shops:shopCount(snap),logs:(snap._logs||[]).length});
   await trimBackups();
  };
  // 저장이 안 되더라도 업데이트는 계속함
  return Promise.race([save().catch(()=>{}),new Promise(r=>setTimeout(r,3000))]);
 }
-// 직접 저장한 것과 자동 저장한 것을 각각 최근 10개씩 남김
+// 직접·자동 저장을 합쳐 100개까지 두고, 넘으면 오래된 것부터 지움
 async function trimBackups(){
  const list=await bkList();
- for(const b of [...list.filter(b=>!b.auto).slice(BKMAX),...list.filter(b=>b.auto).slice(BKMAX)])await bkTx(s=>{s.delete(b.at)});
+ if(list.length<=BKMAX)return;
+ for(const b of list.slice(BKMAX))await bkTx(s=>{s.delete(b.at)});
+ await bkClean();
 }
 const bkNote=b=>`${b.auto?'자동 · ':''}가게 ${b.shops}곳 · 기록 ${b.logs}개`;
 async function openBackups(){
@@ -2087,11 +2135,11 @@ async function openBackups(){
  for(const b of list){
   const row=el('div',{className:'bkrow'});
   row.append(
-   el('button',{type:'button',className:'bkpick',onclick:async()=>{close();await applyBackup(b,`${bkWhen(b.at)}\n이 백업을 불러올까요? 지금 앱의 내용은 백업 내용으로 바뀌어요.`)}},
+   el('button',{type:'button',className:'bkpick',onclick:async()=>{close();await applyBackup(await bkFull(b),`${bkWhen(b.at)}\n이 백업을 불러올까요? 지금 앱의 내용은 백업 내용으로 바뀌어요.`)}},
     el('b',{},bkWhen(b.at)),el('small',{},bkNote(b))),
    el('button',{type:'button',className:'bkdel',textContent:'✕',ariaLabel:`${bkWhen(b.at)} 백업 지우기`,onclick:async()=>{
     close();
-    if(await ask(`${bkWhen(b.at)}\n이 백업을 지울까요?`,'지우기'))try{await bkTx(s=>{s.delete(b.at)})}catch(e){}
+    if(await ask(`${bkWhen(b.at)}\n이 백업을 지울까요?`,'지우기'))try{await bkDelete(b.at)}catch(e){}
     openBackups();
    }}));
   rows.append(row);
@@ -2109,7 +2157,7 @@ function onBackup(ok){say(ok?'백업 파일을 저장했어요.':'저장하지 �
 function onRestore(text){
  let b;
  try{b=JSON.parse(text)}catch(e){}
- if(b?.app==='tomato-dessert'&&Array.isArray(b.bundle))return importBundle(b.bundle);
+ if(b?.app==='tomato-dessert'&&Array.isArray(b.bundle))return importBundle(b.bundle,b.images);
  return applyBackup(b,`${b?.date||''} 백업을 불러올까요? 지금 앱의 내용은 백업 내용으로 바뀌어요.`);
 }
 function keepReceived(cur){
@@ -2998,7 +3046,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/202;
+const PAGE=/*PAGE*/203;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

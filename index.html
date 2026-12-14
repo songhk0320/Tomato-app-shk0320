@@ -233,6 +233,7 @@ body{word-break:keep-all;overflow-wrap:anywhere}
 .mark .tag{z-index:3}
 body #plain{position:absolute;left:10px;top:10px;z-index:30;display:flex;align-items:center;gap:5px;width:auto;margin:0;padding:5px 10px 5px 8px;font-size:12px;font-weight:700;line-height:18px;background:#fff;border:1px solid var(--line);border-radius:999px;box-shadow:0 1px 4px #0003;color:var(--ink)}
 #plain input{width:15px;height:15px;margin:0;accent-color:var(--tomato)}
+#plain b{display:inline-block;min-width:2em}#plain b.on{color:#1e8e4e}#plain b.off{color:#d32f1e}
 #legend [data-f]:disabled{opacity:.35}
 #full{position:absolute;right:10px;top:10px;z-index:30;width:40px;height:40px;padding:0;font-size:22px;line-height:1;box-shadow:0 1px 6px #0004}
 .mapbox.full{position:fixed;inset:0;z-index:50;background:var(--bg)}
@@ -756,7 +757,7 @@ body .tfill{min-height:0;padding:7px;font-size:13px;border-style:dashed}
 <section id="mapView">
 <div class="groups" id="mapGroups"></div>
 <input id="menuq" type="search" placeholder="🔎 가게, 메뉴, 메모 검색" aria-label="가게 또는 메뉴 검색" enterkeyhint="search">
-<div class="mapbox"><div id="map" aria-label="가게 지도"></div><label id="plain"><input type="checkbox">영업상태 끄기</label><button type="button" id="full" aria-label="지도 전체화면">⛶</button><button type="button" id="locate" aria-label="내 위치 보기">📍 내 위치</button></div>
+<div class="mapbox"><div id="map" aria-label="가게 지도"></div><label id="plain"><input type="checkbox"><span>영업상태 <b>ON</b></span></label><button type="button" id="full" aria-label="지도 전체화면">⛶</button><button type="button" id="locate" aria-label="내 위치 보기">📍 내 위치</button></div>
 <p id="legend"><button type="button" class="dessert" data-f="dessert" aria-pressed="false">● 디저트</button><button type="button" class="meal" data-f="meal" aria-pressed="false">● 식당</button><button type="button" class="etc" data-f="etc" aria-pressed="false">● 기타</button><button type="button" class="done" data-f="done" aria-pressed="false">● 가봤어요</button><i class="bar" aria-hidden="true"></i><button type="button" class="open" data-f="open" aria-pressed="false"><em aria-hidden="true">✦</em> 영업중</button><button type="button" class="rest" data-f="rest" aria-pressed="false">● 휴무·종료</button><button type="button" id="undone" aria-label="가봤어요 초기화" hidden>↺</button></p>
 <p id="status" role="status">지도를 불러오는 중이에요.</p>
 <div id="closed"></div>
@@ -1112,9 +1113,12 @@ function paintFilter(){for(const b of $('legend').querySelectorAll('[data-f]')){
  b.setAttribute('aria-pressed',picked[groupOf(b.dataset.f)]===b.dataset.f);
  b.disabled=plain&&groupOf(b.dataset.f)==='time';
 }}
-$('plain').firstElementChild.checked=plain;paintFilter();
+// 체크 안 함 = ON(초록), 체크 = OFF(빨강)
+function paintPlain(){const [c,t]=$('plain').children;c.checked=plain;const b=t.querySelector('b');b.textContent=plain?'OFF':'ON';b.className=plain?'off':'on'}
+paintPlain();paintFilter();
 $('plain').firstElementChild.onchange=e=>{
  plain=e.target.checked;try{localStorage.setItem('tomato-plain',plain?'1':'')}catch(x){}
+ paintPlain();
  // 상태 표시를 끄면 영업중·휴무종료로 골라 보던 것도 풂
  if(plain)picked.time='';paintFilter();closeTags();drawPins();
 };
@@ -3414,7 +3418,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/236;
+const PAGE=/*PAGE*/237;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

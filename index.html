@@ -532,7 +532,7 @@ body :is(#rec,.editor) .rempty{position:absolute;inset:0;z-index:4;width:100%;bo
 .mname{flex:1;min-width:0;padding:0 4px;font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 body .mroute .mdel{flex:none;min-height:0;padding:3px 9px;font-size:12px;line-height:18px;border-radius:999px;color:var(--sub)}
 .phd{display:flex;align-items:flex-start;gap:4px}.pmain{flex:1;min-width:0}
-body :is(#rec,.editor) input.ptitle{width:100%;border:0;border-bottom:1.5px solid transparent;border-radius:0;background:none;padding:0 0 1px;font-size:17px}
+body :is(#rec,.editor) input.ptitle{width:100%;border:0;border-bottom:1.5px solid transparent;border-radius:0;background:none;padding:0 0 1px;font-size:16px;font-weight:700}
 body :is(#rec,.editor) input.ptitle:focus{border-bottom-color:var(--tomato);outline:0}
 .pmeta{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);white-space:nowrap}
 body :is(#rec,.editor) .pfold{min-width:0;min-height:0;border:0;background:none;padding:2px 0;font-size:12px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -678,6 +678,15 @@ body .bkfile button{min-height:0;margin:0;padding:6px 2px;border:0;background:no
 .dlg.busy .dbox{padding-bottom:6px}
 .spin{width:30px;height:30px;margin:0 auto 12px;border:3px solid var(--line);border-top-color:var(--tomato);border-radius:50%;animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+.rfull svg{width:18px;height:18px;vertical-align:middle}
+.chg{max-height:44vh;overflow-y:auto;margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;text-align:left;font-size:13px;line-height:1.55;color:var(--ink)}
+.chg b{display:block;font-size:13px;color:var(--tomato)}
+.chg ul{margin:2px 0 10px;padding-left:16px}.chg ul:last-child{margin-bottom:0}
+body .chg li{display:list-item;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;font-weight:400;word-break:keep-all;overflow-wrap:anywhere}
+.dbox .pick.all{border:0;background:none;padding:0 13px 2px;font-size:14px}
+.dbox .pick.bk b{display:block;font-size:14px;white-space:nowrap}
+.dbox .pick.bk small{display:block;font-size:12px;color:var(--sub)}
+.dbtns button:disabled{opacity:.45}
 </style>
 </head>
 <body>
@@ -1952,12 +1961,41 @@ $('bk').onclick=async()=>{
  }catch(e){return say('저장하지 못했어요. 휴대폰 저장 공간을 확인해 주세요.')}
  say(`백업했어요.\n${bkWhen(at)}`);
 };
-// 파일은 앱을 지우거나 휴대폰을 바꿀 때 씀
-function exportBackup(){
- if(!window.Android){say('앱에서만 쓸 수 있어요.');return}
- const b=backupNow();
- Android.saveBackup(JSON.stringify(b),`tomato-backup-${b.date}.json`);
+// 파일은 앱을 지우거나 휴대폰을 바꿀 때 씀. 여러 개를 고르면 파일 하나에 묶음
+function writeFile(list){
+ const day=new Date().toLocaleDateString('sv-SE');
+ const one=b=>({app:'tomato-dessert',date:b.date,data:b.data,photos:b.photos});
+ if(list.length===1)Android.saveBackup(JSON.stringify(one(list[0])),`tomato-backup-${list[0].date}.json`);
+ else Android.saveBackup(JSON.stringify({app:'tomato-dessert',bundle:list.map(b=>({...one(b),at:b.at}))}),`tomato-backup-${day}-${list.length}개.json`);
 }
+function exportBackup(saved){
+ if(!window.Android){say('앱에서만 쓸 수 있어요.');return}
+ if(!saved.length)return writeFile([{...backupNow(),at:Date.now()}]);
+ if(saved.length===1)return writeFile(saved);
+ const box=el('div',{className:'dlg'}),close=()=>box.remove();
+ const all=el('input',{type:'checkbox'}),picks=saved.map(()=>el('input',{type:'checkbox'}));
+ const go=el('button',{type:'button',className:'ok',onclick:()=>{close();writeFile(saved.filter((b,i)=>picks[i].checked))}});
+ const paint=()=>{const n=picks.filter(c=>c.checked).length;all.checked=n===picks.length;go.disabled=!n;go.textContent=n?`${n}개 내보내기`:'내보내기'};
+ all.onchange=()=>{for(const c of picks)c.checked=all.checked;paint()};
+ for(const c of picks)c.onchange=paint;
+ box.append(el('div',{className:'dbox'},el('p',{},'내보낼 백업을 골라 주세요'),
+  el('label',{className:'pick all'},all,el('span',{},'전체 선택')),
+  el('div',{className:'bklist'},...saved.map((b,i)=>el('label',{className:'pick bk'},picks[i],el('span',{},el('b',{},bkWhen(b.at)),el('small',{},`가게 ${b.shops}곳 · 기록 ${b.logs}개`))))),
+  el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:close}),go)));
+ paint();box.cancel=close;box.onclick=e=>{if(e.target===box)close()};document.body.append(box);
+}
+// 여러 백업이 든 파일은 지금 내용을 바꾸지 않고 목록에 넣기만 함
+async function importBundle(items){
+ const list=items.filter(b=>validBackup({...b,app:'tomato-dessert'})&&Number.isFinite(b.at));
+ if(!list.length)return say('이 앱의 백업 파일이 아니에요.');
+ try{
+  for(const b of list)await bkTx(s=>{s.put({at:b.at,date:String(b.date||''),data:b.data,photos:b.photos,shops:shopCount(b.data),logs:(b.data._logs||[]).length})});
+  for(const b of (await bkList()).slice(BKMAX))await bkTx(s=>{s.delete(b.at)});
+ }catch(e){return say('저장하지 못했어요. 휴대폰 저장 공간을 확인해 주세요.')}
+ await say(`백업 ${list.length}개를 목록에 넣었어요.`);
+ openBackups();
+}
+const shopCount=d=>{const gone=new Set([...(d._removed||[]),...(d._purged||[])]);return new Set([...BASE.map(p=>p.id),...(d._added||[]).map(p=>p.id)].filter(id=>!gone.has(id))).size};
 async function openBackups(){
  if(document.querySelector('.dlg'))return;
  let list;
@@ -1980,7 +2018,7 @@ async function openBackups(){
  empty();
  box.append(el('div',{className:'dbox bkbox'},el('p',{},'불러올 백업을 골라 주세요'),rows,
   el('div',{className:'bkfile'},
-   el('button',{type:'button',textContent:'파일로 내보내기',onclick:()=>{close();exportBackup()}}),
+   el('button',{type:'button',textContent:'파일로 내보내기',onclick:()=>{close();exportBackup(list)}}),
    el('button',{type:'button',textContent:'파일에서 불러오기',onclick:()=>{close();if(window.Android)Android.loadBackup();else say('앱에서만 쓸 수 있어요.')}})),
   el('div',{className:'dbtns'},el('button',{type:'button',textContent:'닫기',onclick:close}))));
  box.cancel=close;box.onclick=e=>{if(e.target===box)close()};document.body.append(box);
@@ -1990,13 +2028,16 @@ function onBackup(ok){say(ok?'백업 파일을 저장했어요.':'저장하지 �
 function onRestore(text){
  let b;
  try{b=JSON.parse(text)}catch(e){}
+ if(b?.app==='tomato-dessert'&&Array.isArray(b.bundle))return importBundle(b.bundle);
  return applyBackup(b,`${b?.date||''} 백업을 불러올까요? 지금 앱의 내용은 백업 내용으로 바뀌어요.`);
 }
-async function applyBackup(b,question){
+function validBackup(b){
  const d=b?.data,list=x=>x===undefined||Array.isArray(x);
- if(b?.app!=='tomato-dessert'||!d||typeof d!=='object'||!list(d._added)||!list(d._removed)||!list(d._groups)||!list(d._purged)||!list(b.photos)||!(b.photos||[]).every(p=>p&&p.id&&p.shop&&String(p.url).startsWith('data:image/'))||!(d._added||[]).every(p=>p&&p.id&&p.found)){
-  say('이 앱의 백업 파일이 아니에요.');return;
- }
+ return !(b?.app!=='tomato-dessert'||!d||typeof d!=='object'||!list(d._added)||!list(d._removed)||!list(d._groups)||!list(d._purged)||!list(b.photos)||!(b.photos||[]).every(p=>p&&p.id&&p.shop&&String(p.url).startsWith('data:image/'))||!(d._added||[]).every(p=>p&&p.id&&p.found));
+}
+async function applyBackup(b,question){
+ if(!validBackup(b)){say('이 앱의 백업 파일이 아니에요.');return}
+ const d=b.data;
  if(!await ask(question,'불러오기'))return;
  // 사진이 없는 예전 백업이면 지금 사진은 그대로 둠
  if(b.photos){
@@ -2374,7 +2415,7 @@ function planCard(p){
  const hasMap=!!(window.kakao?.maps&&map);
  if(hasMap){
   const box=el('div',{className:'rmap'}),wrap=el('div',{className:'rwrap'},box),open=()=>mapEdit(p);
-  const full=el('button',{type:'button',className:'rfull',textContent:'⛶',onclick:open});full.setAttribute('aria-label','전체화면에서 동선 고치기');
+  const full=el('button',{type:'button',className:'rfull',innerHTML:PEN,onclick:open});full.setAttribute('aria-label','동선 고치기');
   if(!p.stops.length)wrap.append(el('button',{type:'button',className:'rempty',textContent:'눌러서 지도에서 가게 담기',onclick:open}));
   wrap.append(full);card.append(wrap);
   requestAnimationFrame(()=>planMap(box,p));
@@ -2867,7 +2908,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/192;
+const PAGE=/*PAGE*/193;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;
@@ -3000,6 +3041,37 @@ function askSecret(msg,hint,ok='저장'){
  });
 }
 const askToken=()=>askSecret('GitHub 키를 한 번만 넣어 주세요. 이 휴대폰에만 저장돼요.','GitHub 키 붙여넣기');
+// 지금 올라가 있는 것과 비교해 바뀐 부분만 뽑음
+function shareChanges(prev,next){
+ const F={name:'이름',type:'종류',menu:'메뉴',menuDate:'메뉴 날짜',info:'매장 정보',group:'그룹'};
+ const norm=v=>v==null||v===''||(Array.isArray(v)&&!v.length)?'':JSON.stringify(stable(v));
+ const old=new Map((prev.added||[]).map(a=>[a.id,a])),now=new Map(next.added.map(a=>[a.id,a]));
+ const gone=new Set([...(data._removed||[]),...(data._purged||[])]);
+ const name=id=>next.shops[id]?.name||prev.shops?.[id]?.name||shopName(id,now.get(id)?.q||old.get(id)?.q||BASE.find(p=>p.id===id)&&nameOf(BASE.find(p=>p.id===id)));
+ const added=[...now.keys()].filter(id=>!old.has(id));
+ const removed=[...new Set([...[...old.keys()].filter(id=>!now.has(id)),...Object.keys(prev.shops||{}).filter(id=>gone.has(id))])];
+ const changed=[];
+ for(const id of Object.keys(next.shops)){
+  if(added.includes(id)||removed.includes(id))continue;
+  let what=Object.keys(F).filter(f=>norm(prev.shops?.[id]?.[f])!==norm(next.shops[id][f]));
+  if(what.includes('menu'))what=what.filter(f=>f!=='menuDate');
+  what=what.map(f=>F[f]);
+  if(old.has(id)&&now.has(id)&&norm(old.get(id))!==norm(now.get(id)))what.push('위치');
+  if(norm(prev.memo?.[id])!==norm(next.memo[id]))what.push('메모');
+  if(what.length)changed.push(`${name(id)} : ${what.join(', ')}`);
+ }
+ return [['새 가게',added.map(id=>name(id)+(next.memo[id]?' (메모 포함)':''))],['수정',changed],['삭제',removed.map(name)]].filter(g=>g[1].length);
+}
+function askChanges(groups){
+ return new Promise(res=>{
+  const done=v=>{box.remove();res(v)},box=el('div',{className:'dlg'});
+  const list=el('div',{className:'chg'});
+  for(const [title,items] of groups)list.append(el('b',{},`${title} ${items.length}곳`),el('ul',{},...items.map(t=>el('li',{},t))));
+  box.append(el('div',{className:'dbox'},el('p',{},'바뀐 부분을 올릴까요?\n누구나 볼 수 있어요.'),list,
+   el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:()=>done(false)}),el('button',{type:'button',className:'ok',textContent:'올리기',onclick:()=>done(true)}))));
+  box.cancel=()=>done(false);box.onclick=e=>{if(e.target===box)done(false)};document.body.append(box);
+ });
+}
 let uploading=false;
 async function upload(){
  if(uploading)return;
@@ -3021,8 +3093,9 @@ async function upload(){
   const prev=JSON.parse(page.slice(i,j)),next=buildShared(prev);
   if(!ALL.length){say('올릴 가게가 없어요.');return}
   if(sameShared(prev,next)){say('새로 올릴 내용이 없어요.');return}
-  const memos=Object.keys(next.memo).length;
-  if(!await ask(`가게 ${Object.keys(next.shops).length}곳 정보를 올릴까요?\n누구나 볼 수 있어요. (새 가게 메모 ${memos}개 포함)`,'올리기'))return;
+  const diff=shareChanges(prev,next);
+  if(!diff.length){say('새로 올릴 내용이 없어요.');return}
+  if(!await askChanges(diff))return;
   $('upl').textContent='올리는 중…';
   const v=ver+1,json=JSON.stringify(next).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
   const text=(page.slice(0,i)+json+page.slice(j)).replace(/const PAGE=\/\*PAGE\*\/\d+;/,()=>`const PAGE=/*PAGE*/${v};`);

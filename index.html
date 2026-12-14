@@ -906,6 +906,14 @@ function mergeShared(keep=true,from=SHARED,force=false){
   if(!owner&&base.memo!==canon(m)&&(blank(cur)||canon(cur)===base.memo))data[to]={...data[to],memo:m};
   base.memo=canon(m);
  }
+ // 올린 쪽에서 지운 메모는, 받은 그대로 둔 사람에게서도 지움
+ for(const [id,base] of Object.entries(sync)){
+  if(owner||!base.memo||!S.shops[id]||!blank(S.memo?.[id]))continue;
+  const name=norm(S.shops[id].name||S.added.find(x=>x.id===id)?.q);
+  const to=mine(id)?id:alias[id]||everyShop().find(p=>norm(nameOf(p))===name)?.id;
+  if(to&&canon(data[to]?.memo)===base.memo){data[to]={...data[to]};delete data[to].memo}
+  delete base.memo;
+ }
  data._sync=sync;data._seen=[...seen];
  if(own)data._from=Math.max(PAGE,data._from||0);
  if(keep&&JSON.stringify(data)!==before)persist();
@@ -3046,7 +3054,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/203;
+const PAGE=/*PAGE*/205;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

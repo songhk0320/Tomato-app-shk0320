@@ -657,6 +657,11 @@ body #rec .rform .visit>.clr{margin-top:6px}
 .skipday input{width:16px;height:16px;margin:0;accent-color:var(--tomato)}
 #quit{display:block;margin:0 auto 12px;padding:8px 22px;font-size:14px;color:var(--sub);background:#fff;border:1px solid var(--line);border-radius:999px}
 .dbox p{white-space:pre-line}
+#top{width:34px;height:34px;font-size:16px;right:14px}
+.lastrow{display:flex;justify-content:center;gap:10px;margin:0 0 12px}
+.lastrow button{margin:0;padding:8px 22px;font-size:14px;color:var(--sub);background:#fff;border:1px solid var(--line);border-radius:999px}
+#wipe{color:var(--tomato)}
+.lastrow #quit,.lastrow #wipe{margin:0;height:36px}
 </style>
 </head>
 <body>
@@ -704,7 +709,7 @@ body #rec .rform .visit>.clr{margin-top:6px}
 <div class="backup"><h2>☁️ 가게 공유</h2>
 <p class="addr">내 가게 정보를 모두에게 보내요. 앱 주인 전용이에요.</p>
 <div class="acts"><button type="button" id="upl">GitHub에 올리기</button></div></div>
-<button type="button" id="quit">앱 나가기</button>
+<div class="lastrow"><button type="button" id="quit">앱 나가기</button><button type="button" id="wipe">앱 초기화</button></div>
 </section>
 </main>
 <button type="button" id="top" aria-label="맨 위로" hidden>↑</button>
@@ -2772,6 +2777,7 @@ if(window.Android?.takeFresh?.()){
 }
 let lastMap=last.m;
 function saveUI(){
+ if(wiped)return;
  const tab=['mapView','listView','addView','recView','moreView'].find(v=>!$(v).hidden),c=tab==='mapView'&&map?.getCenter?.();
  if(c)lastMap=[c.getLat(),c.getLng(),map.getLevel()];
  try{localStorage.setItem(UI,JSON.stringify({tab,y:scrollY,solo,group,q:$('menuq').value,pending,noteDraft,kw:$('kw').value,rec:recState,m:lastMap}))}catch(e){}
@@ -2792,9 +2798,10 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/187;
+const PAGE=/*PAGE*/188;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null;
+var wiped=false;
 function applyNow(){
  try{localStorage.setItem(OKAY,'1')}catch(e){}
  saveUI();window.Android?.applyUpdate?.();
@@ -2877,6 +2884,7 @@ async function upload(){
   const A='/*SHARED*'+'/',B='/*ENDSHARED*'+'/',i=page.indexOf(A)+A.length,j=page.indexOf(B);
   if(i<A.length||j<0)throw new Error('marker');
   const prev=JSON.parse(page.slice(i,j)),next=buildShared(prev);
+  if(!ALL.length){say('올릴 가게가 없어요.');return}
   if(sameShared(prev,next)){say('새로 올릴 내용이 없어요.');return}
   const memos=Object.keys(next.memo).length;
   if(!await ask(`가게 ${Object.keys(next.shops).length}곳 정보를 올릴까요?\n누구나 볼 수 있어요. (새 가게 메모 ${memos}개 포함)`,'올리기'))return;
@@ -2896,6 +2904,18 @@ async function upload(){
   else say('올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');
  }finally{uploading=false;$('upl').disabled=false;$('upl').textContent='GitHub에 올리기'}
 }
+// 앱 초기화: 가게·메모·기록·사진·설정을 모두 지움. 처음부터 든 가게도 '지운 가게'로 적어 다시 안 나오게 함
+async function wipeAll(){
+ if(!await ask('모든 가게·메모·기록·사진이 지워지고 되돌릴 수 없어요.\n필요하면 먼저 백업해 주세요.\n초기화할까요?','초기화'))return;
+ wiped=true;
+ const base=BASE.map(p=>p.id),seen=[...(SHARED?.added||[]).map(a=>a.id),...Object.keys(SHARED?.shops||{})];
+ data={_removed:base,_purged:[...base],_seen:[...new Set(seen)]};
+ try{localStorage.clear();localStorage.setItem(STORE,JSON.stringify(data))}catch(e){}
+ try{await photoTx(t=>t.clear())}catch(e){}
+ await say('초기화했어요. 앱을 다시 켜 주세요.');
+ window.Android?.exit?.();
+}
+$('wipe').onclick=wipeAll;
 $('upd').onclick=checkNow;
 $('upl').onclick=upload;
 $('quit').onclick=async()=>{if(await ask('앱을 종료할까요?','종료')){saveUI();window.Android?.exit?.()}};

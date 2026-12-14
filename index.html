@@ -2948,7 +2948,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/196;
+const PAGE=/*PAGE*/197;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;
@@ -2971,7 +2971,21 @@ function busy(msg,limit=45000){
 }
 let loading=null;
 const loaded=()=>{loading?.close();loading=null};
+// 적용하기 직전에 한 번 더 확인해서, 밀린 업데이트가 여러 개여도 가장 새것을 받음
+let recheckDone=null,applying=false;
+function latest(){
+ if(!window.Android?.checkNow)return Promise.resolve();
+ const w=busy('최신 버전을 받는 중이에요…');
+ return new Promise(res=>{
+  const done=()=>{clearTimeout(timer);recheckDone=null;w.close();res()};
+  // 인터넷이 느리거나 끊기면 이미 받아 둔 것으로 진행
+  const timer=setTimeout(done,10000);
+  recheckDone=done;window.Android.checkNow();
+ });
+}
 async function applyNow(shops=applyShops){
+ if(applying)return;applying=true;
+ await latest();
  if(!backedUp)await autoBackup();
  try{
   if(shops){localStorage.setItem(OKAY,'1');localStorage.setItem(LOADING,'1');localStorage.removeItem(APPONLY)}
@@ -2979,6 +2993,7 @@ async function applyNow(shops=applyShops){
  }catch(e){}
  markUpdated();
  saveUI();window.Android?.applyUpdate?.();
+ applying=false;
 }
 async function offerVersion(){
  if(asked||!window.Android?.applyUpdate||snoozed()||document.querySelector('.dlg')||document.activeElement.matches('input,textarea'))return;
@@ -2994,6 +3009,7 @@ async function offerVersion(){
 // 앱이 새 화면을 다 받으면 불러 줌
 function onUpdate(){
  ready=true;
+ if(recheckDone)return recheckDone();
  if(wanted){clearTimeout(wanted);wanted=null;applyNow()}else offerVersion();
 }
 async function lookUpdate(){

@@ -674,6 +674,10 @@ body .bkrow .bkdel{min-height:0;margin:0;padding:10px 12px;border:0;background:n
 .dbox .bkempty{margin:6px 4px 12px;color:var(--sub);font-size:14px}
 .bkfile{display:flex;justify-content:center;gap:14px;margin:0 0 12px}
 body .bkfile button{min-height:0;margin:0;padding:6px 2px;border:0;background:none;color:var(--sub);font-size:13px;text-decoration:underline}
+#updAt{float:right;margin-top:3px;font-size:12px;font-weight:400;color:var(--sub)}
+.dlg.busy .dbox{padding-bottom:6px}
+.spin{width:30px;height:30px;margin:0 auto 12px;border:3px solid var(--line);border-top-color:var(--tomato);border-radius:50%;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -715,7 +719,7 @@ body .bkfile button{min-height:0;margin:0;padding:6px 2px;border:0;background:no
 <div class="backup"><h2>🧾 먹은 기록 내보내기</h2>
 <p class="addr">영수증 모양의 이미지나 PDF로 저장해요.</p>
 <div class="acts"><button type="button" id="rcpt">영수증 만들기</button></div></div>
-<div class="backup"><h2>🔄 업데이트</h2>
+<div class="backup"><h2>🔄 업데이트<small id="updAt"></small></h2>
 <p class="addr">앱과 가게 정보 중에 골라 받아요.</p>
 <div class="acts"><button type="button" id="upd">업데이트 확인</button></div></div>
 <div class="backup"><h2>☁️ 가게 공유</h2>
@@ -2863,12 +2867,31 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/190;
+const PAGE=/*PAGE*/191;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;
+// ── 마지막 업데이트 시각, 다 받을 때까지 떠 있는 팝업 ──
+const UPDATED='tomato-updated',LOADING='tomato-loading';
+function showUpdated(){
+ let at=0;try{at=Number(localStorage.getItem(UPDATED))}catch(e){}
+ const d=new Date(at),two=n=>String(n).padStart(2,'0');
+ $('updAt').textContent=at?`마지막 ${d.getMonth()+1}.${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`:'';
+}
+function markUpdated(){try{localStorage.setItem(UPDATED,Date.now())}catch(e){}showUpdated()}
+// 버튼이 없어서 뒤로가기로도 닫히지 않음. 인터넷이 끊겨도 갇히지 않게 시간제한을 둠
+function busy(msg,limit=45000){
+ document.activeElement?.blur();
+ const text=el('p',{},msg),box=el('div',{className:'dlg busy'}),card=el('div',{className:'dbox'},el('div',{className:'spin'}),text);
+ card.setAttribute('role','status');box.append(card);box.cancel=()=>{};document.body.append(box);
+ const timer=setTimeout(()=>box.remove(),limit);
+ return {set:m=>{text.textContent=m},close:()=>{clearTimeout(timer);box.remove()}};
+}
+let loading=null;
+const loaded=()=>{loading?.close();loading=null};
 function applyNow(shops=applyShops){
- try{if(shops)localStorage.setItem(OKAY,'1')}catch(e){}
+ try{if(shops){localStorage.setItem(OKAY,'1');localStorage.setItem(LOADING,'1')}}catch(e){}
+ markUpdated();
  saveUI();window.Android?.applyUpdate?.();
 }
 async function offerVersion(){
@@ -2879,8 +2902,8 @@ async function offerVersion(){
  applyShops=true;
  if(ready)return applyNow();
  // 아직 받는 중이면 다 받는 대로 적용
- say('업데이트를 받는 중이에요.');
- wanted=setTimeout(()=>{wanted=null;document.querySelector('.dlg')?.cancel();say('지금은 받지 못했어요. 다음에 앱을 열 때 다시 물어볼게요.')},20000);
+ const w=busy('업데이트를 받는 중이에요…');
+ wanted=setTimeout(()=>{wanted=null;w.close();say('지금은 받지 못했어요. 다음에 앱을 열 때 다시 물어볼게요.')},20000);
 }
 // 앱이 새 화면을 다 받으면 불러 줌
 function onUpdate(){
@@ -2897,7 +2920,7 @@ async function lookUpdate(){
 // ── 더보기: 수동 업데이트, 가게 공유 올리기, 나가기 ──
 const UPLOADED='tomato-uploaded',TOKEN='tomato-gh-token',REPO='songhk0320/Tomato-app-shk0320';
 // GitHub에 있는 최신 가게 정보. 앱을 업데이트하지 않고 가게만 받을 때도 씀
-async function getShops(all){
+async function getShops(all,progress){
  const page=await (await fetch(SOURCE+'index.html?t='+Date.now(),{cache:'no-store'})).text();
  const A='/*SHARED*'+'/',i=page.indexOf(A),j=page.indexOf('/*ENDSHARED*'+'/');
  const latest=JSON.parse(page.slice(i+A.length,j)),v=Number((page.match(/const PAGE=\/\*PAGE\*\/(\d+);/)||[])[1])||PAGE;
@@ -2908,8 +2931,11 @@ async function getShops(all){
   delete data._seen;delete data._sync;delete data._wiped;
  }
  mergeShared(true,latest);data._from=v;persist();draw();
- for(const p of everyShop())await locate(p);
- draw();drawPins();
+ const list=everyShop();let n=0;
+ const step=()=>progress?.(`가게 정보를 불러오는 중이에요…\n${n} / ${list.length}`);step();
+ // 위치까지 다 찾아야 끝. 응답이 없으면 40초만 기다림
+ await Promise.race([Promise.all(list.map(p=>locate(p).catch(()=>{}).then(()=>{n++;step()}))),new Promise(r=>setTimeout(r,40000))]);
+ draw();drawPins();markUpdated();
 }
 function askPick(list){
  return new Promise(res=>{
@@ -2933,7 +2959,9 @@ async function checkNow(){
    {key:'shop',label:'가게 정보',on:true}]);
   if(!pick||!(pick.app||pick.shop))return;
   if(pick.shop){
-   try{await getShops(fresh)}catch(e){return await say('가게 정보를 받지 못했어요. 인터넷 연결을 확인해 주세요.')}
+   const w=busy('가게 정보를 불러오는 중이에요…',60000);
+   try{await getShops(fresh,w.set)}catch(e){w.close();return await say('가게 정보를 받지 못했어요. 인터넷 연결을 확인해 주세요.')}
+   w.close();
    if(!pick.app)return await say(`가게 정보를 받았어요. (${ALL.length}곳)`);
   }
   if(!pick.app)return;
@@ -2942,8 +2970,8 @@ async function checkNow(){
   applyShops=!!pick.shop;
   if(ready)return applyNow();
   window.Android.checkNow?.();
-  say('업데이트를 받는 중이에요.');
-  wanted=setTimeout(()=>{wanted=null;document.querySelector('.dlg')?.cancel();say('앱을 한 번 껐다 켜면 받아져요.')},10000);
+  const w=busy('업데이트를 받는 중이에요…');
+  wanted=setTimeout(()=>{wanted=null;w.close();say('앱을 한 번 껐다 켜면 받아져요.')},10000);
  }finally{checking=false}
 }
 // 남에게 전할 가게 정보만 뽑음. 메모는 직접 등록한 가게 것만(상대에게 없는 가게일 때만 쓰임)
@@ -3067,6 +3095,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)left=Date.n
 // 이미 '업데이트'를 눌렀으면 다시 묻지 않고 가게까지 합침. 예전 APK는 가게를 합치기 전에 물음
 let agreed=!!window.Android?.holds?.();
 try{agreed=agreed||!!localStorage.getItem(OKAY);localStorage.removeItem(OKAY)}catch(e){}
+// '업데이트'를 눌러 다시 켜진 경우: 가게 위치까지 다 불러올 때까지 팝업을 띄워 둠
+try{if(localStorage.getItem(LOADING)){localStorage.removeItem(LOADING);markUpdated();loading=busy('가게 정보를 불러오는 중이에요…')}}catch(e){}
+showUpdated();
 if(agreed){mergeShared();draw()}else offerUpdate();
 lookUpdate();
 window.Android?.booted?.();
@@ -3075,7 +3106,7 @@ const saveSoon=()=>{clearTimeout(saving);saving=setTimeout(saveUI,200)};
 for(const e of ['click','input','scroll','touchend'])addEventListener(e,saveSoon,{capture:true,passive:true});
 addEventListener('pagehide',saveUI);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveUI()});
-document.head.append(el('script',{src:`https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KEY}&libraries=services&autoload=false`,onerror:fail,onload:()=>kakao.maps.load(async()=>{
+document.head.append(el('script',{src:`https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KEY}&libraries=services&autoload=false`,onerror:()=>{loaded();fail()},onload:()=>kakao.maps.load(async()=>{
  map=new kakao.maps.Map($('map'),{center:new kakao.maps.LatLng(37.5440,127.0560),level:6,disableDoubleClickZoom:true});
  trackMe(map,null);
  finder=new kakao.maps.services.Places();
@@ -3088,6 +3119,7 @@ document.head.append(el('script',{src:`https://dapi.kakao.com/v2/maps/sdk.js?app
  onShared();
  $('status').textContent='가게 위치를 찾는 중이에요.';
  await Promise.all(everyShop().map(locate));
+ loaded();
  // 모든 위치를 찾은 뒤 동그라미가 전부 보이게 다시 맞춤
  $('status').textContent='';
  map.relayout();fitKey='';

@@ -231,6 +231,9 @@ body{word-break:keep-all;overflow-wrap:anywhere}
 .badges .lo[hidden]{display:none}
 .mark .pname{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:1px;white-space:nowrap;pointer-events:none;font-size:9px;line-height:1.2;color:var(--ink);text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff,0 0 3px #fff}
 .mark .tag{z-index:3}
+body #plain{position:absolute;left:10px;top:10px;z-index:30;display:flex;align-items:center;gap:5px;width:auto;margin:0;padding:5px 10px 5px 8px;font-size:12px;font-weight:700;line-height:18px;background:#fff;border:1px solid var(--line);border-radius:999px;box-shadow:0 1px 4px #0003;color:var(--ink)}
+#plain input{width:15px;height:15px;margin:0;accent-color:var(--tomato)}
+#legend [data-f]:disabled{opacity:.35}
 #full{position:absolute;right:10px;top:10px;z-index:30;width:40px;height:40px;padding:0;font-size:22px;line-height:1;box-shadow:0 1px 6px #0004}
 .mapbox.full{position:fixed;inset:0;z-index:50;background:var(--bg)}
 .mapbox.full #map{height:100%;min-height:0;border:0;border-radius:0}
@@ -753,7 +756,7 @@ body .tfill{min-height:0;padding:7px;font-size:13px;border-style:dashed}
 <section id="mapView">
 <div class="groups" id="mapGroups"></div>
 <input id="menuq" type="search" placeholder="🔎 가게, 메뉴, 메모 검색" aria-label="가게 또는 메뉴 검색" enterkeyhint="search">
-<div class="mapbox"><div id="map" aria-label="가게 지도"></div><button type="button" id="full" aria-label="지도 전체화면">⛶</button><button type="button" id="locate" aria-label="내 위치 보기">📍 내 위치</button></div>
+<div class="mapbox"><div id="map" aria-label="가게 지도"></div><label id="plain"><input type="checkbox">영업상태 끄기</label><button type="button" id="full" aria-label="지도 전체화면">⛶</button><button type="button" id="locate" aria-label="내 위치 보기">📍 내 위치</button></div>
 <p id="legend"><button type="button" class="dessert" data-f="dessert" aria-pressed="false">● 디저트</button><button type="button" class="meal" data-f="meal" aria-pressed="false">● 식당</button><button type="button" class="etc" data-f="etc" aria-pressed="false">● 기타</button><button type="button" class="done" data-f="done" aria-pressed="false">● 가봤어요</button><i class="bar" aria-hidden="true"></i><button type="button" class="open" data-f="open" aria-pressed="false"><em aria-hidden="true">✦</em> 영업중</button><button type="button" class="rest" data-f="rest" aria-pressed="false">● 휴무·종료</button><button type="button" id="undone" aria-label="가봤어요 초기화" hidden>↺</button></p>
 <p id="status" role="status">지도를 불러오는 중이에요.</p>
 <div id="closed"></div>
@@ -1018,29 +1021,31 @@ fixMenus();
 const TYPES=[['dessert','🍰 디저트'],['meal','🍚 식당'],['etc','📌 기타']];
 const typeOf=id=>['meal','etc'].includes(data[id]?.type)?data[id].type:'dessert';
 function closeTags(){
- for(const b of [$('locate'),$('full')])b.style.visibility='';
+ for(const b of [$('locate'),$('full'),$('plain')])b.style.visibility='';
  for(const x of document.querySelectorAll('.tag'))x.hidden=true;
  for(const x of pins)x.setZIndex(1);
 }
 // 핀과 이름표 밖을 누르면 이름표를 닫음
 document.addEventListener('click',e=>{if(!e.target.closest('.mark,#nav'))closeTags()});
 // 말풍선은 늘 동그라미 오른쪽에 뜨고, 지도 밖으로 잘리면 지도를 옮겨서 보여 줌
+// 지도에서 영업중·휴무·종료 표시를 끄고 종류(디저트·식당·가봤어요) 색만 보기. 이 휴대폰에만 저장
+let plain=false;try{plain=localStorage.getItem('tomato-plain')==='1'}catch(e){}
 function fit(tag){
  const m=$('map').getBoundingClientRect(),r=tag.getBoundingClientRect();
  const dx=Math.max(0,r.right-(m.right-6));
  const dy=r.top<m.top+6?r.top-(m.top+6):Math.max(0,r.bottom-(m.bottom-6));
  if(dx||dy)map.panBy?.(Math.ceil(dx),Math.round(dy));
  // 말풍선을 가리는 지도 버튼은 잠깐 숨김
- for(const b of [$('locate'),$('full')]){
+ for(const b of [$('locate'),$('full'),$('plain')]){
   const k=b.getBoundingClientRect(),x=Math.ceil(dx),y=Math.round(dy);
   b.style.visibility=r.right-x>k.left&&r.left-x<k.right&&r.bottom-y>k.top&&r.top-y<k.bottom?'hidden':'';
  }
 }
 // 영업이 끝났거나 아직 열기 전인 가게의 핀
 function paintEnded(dot){
- const ended=statusOf(dot.dataset.pin)[0]==='end';
+ const ended=!plain&&statusOf(dot.dataset.pin)[0]==='end';
  dot.classList.toggle('ended',ended);
- dot.classList.toggle('open',isOpen(dot.dataset.pin));
+ dot.classList.toggle('open',!plain&&isOpen(dot.dataset.pin));
  countStacks();
  if(ended)dot.setAttribute('aria-label',(dot.nextElementSibling?.textContent||'가게')+' 영업 종료');
 }
@@ -1084,8 +1089,8 @@ function applyStacks(){
    if(own.length>1)o.dot.append(el('span',{className:'mmore'},`+${own.length-1}`));
    o.dot.parentNode.classList.toggle('stack',group.length>1);
    // 묶인 가게 중 하나라도 영업중이면 반짝임
-   o.dot.classList.toggle('open',own.some(isOpen));
-   paintMix(o.dot,own);
+   o.dot.classList.toggle('open',!plain&&own.some(isOpen));
+   paintMix(o.dot,own,plain?()=>false:undefined);
   }
  }
 }
@@ -1103,7 +1108,16 @@ const passes=p=>{
  if(kind&&!(kind==='done'?!!data[p.id]?.done:typeOf(p.id)===kind))return false;
  return !time||(time==='open'?isOpen(p.id):closedToday(p.id)||statusOf(p.id)[0]==='end');
 };
-function paintFilter(){for(const b of $('legend').querySelectorAll('[data-f]'))b.setAttribute('aria-pressed',picked[groupOf(b.dataset.f)]===b.dataset.f)}
+function paintFilter(){for(const b of $('legend').querySelectorAll('[data-f]')){
+ b.setAttribute('aria-pressed',picked[groupOf(b.dataset.f)]===b.dataset.f);
+ b.disabled=plain&&groupOf(b.dataset.f)==='time';
+}}
+$('plain').firstElementChild.checked=plain;paintFilter();
+$('plain').firstElementChild.onchange=e=>{
+ plain=e.target.checked;try{localStorage.setItem('tomato-plain',plain?'1':'')}catch(x){}
+ // 상태 표시를 끄면 영업중·휴무종료로 골라 보던 것도 풂
+ if(plain)picked.time='';paintFilter();closeTags();drawPins();
+};
 for(const b of $('legend').querySelectorAll('[data-f]'))b.onclick=()=>{const f=b.dataset.f,g=groupOf(f);picked[g]=picked[g]===f?'':f;paintFilter();drawPins()};
 function zoomInto(near){
  const at=near.map(x=>found[x.shopId]),span=k=>Math.max(...at.map(f=>+f[k]))-Math.min(...at.map(f=>+f[k])),level=map.getLevel?.();
@@ -1126,7 +1140,7 @@ function drawPins(){
   const tag=el('div',{className:'tag',hidden:true},el('div',{className:'head'},label,check),badge(p.id),...(data[p.id]?.memo?.trim()?[el('p',{className:'tagnote'},data[p.id].memo.trim())]:[]),
    el('button',{type:'button',className:'go',onclick:()=>{closeTags();goShop(p.id)}},'매장 바로가기 →'));
   const dot=el('button',{type:'button',className:'pin '+typeOf(p.id),});
-  const rest=closedToday(p.id);dot.classList.toggle('rest',rest);
+  const rest=!plain&&closedToday(p.id);dot.classList.toggle('rest',rest);
   dot.setAttribute('aria-label',rest?name+' 오늘 휴무':name);
   dot.dataset.pin=p.id;paintEnded(dot);
   const paint=()=>{const on=!!data[p.id]?.done;dot.classList.toggle('done',on);check.classList.toggle('on',on);check.setAttribute('aria-pressed',on)};
@@ -1146,8 +1160,8 @@ function drawPins(){
    if(near.length<2){tag.hidden=false;fit(tag);return}
    // 많이 겹친 곳은 목록 대신 그 가게들이 보이게 확대. 같은 건물처럼 더 벌어지지 않으면 목록을 보여 줌
    if(near.length>6&&zoomInto(near))return;
-   many.replaceChildren(...near.map(x=>el('button',{type:'button',onclick:()=>x.show()},el('i',{className:x.dot.className}),x.label,...(isOpen(x.shopId)?[el('em',{className:'spark'},'✦')]:[]))));
-   for(const [i,x] of near.entries())many.children[i].firstChild.classList.toggle('open',isOpen(x.shopId));
+   many.replaceChildren(...near.map(x=>el('button',{type:'button',onclick:()=>x.show()},el('i',{className:x.dot.className}),x.label,...(!plain&&isOpen(x.shopId)?[el('em',{className:'spark'},'✦')]:[]))));
+   for(const [i,x] of near.entries())many.children[i].firstChild.classList.toggle('open',!plain&&isOpen(x.shopId));
    // 목록이 지도보다 길면 지도가 멀리 밀려나므로 높이를 정하고 안에서 넘겨 봄
    many.style.maxHeight=Math.max(120,Math.min(240,$('map').clientHeight-24))+'px';
    many.hidden=false;many.scrollTop=0;fit(many);
@@ -3398,7 +3412,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/234;
+const PAGE=/*PAGE*/235;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

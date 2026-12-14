@@ -307,7 +307,9 @@ input:focus,textarea:focus{border-color:#7d8a84}
 .mark .pin{width:16px;height:16px}
 .groups .chips{flex-wrap:nowrap;overflow-x:auto;gap:5px}
 .groups .chips>button{flex:none;white-space:nowrap;padding-left:10px;padding-right:10px}
-.groups .chips>button.gedit{position:sticky;right:0;margin-left:auto;width:26px;padding:6px 4px;border-radius:0;background:var(--bg)}
+.groups .grow{display:flex;align-items:center;gap:4px;margin-bottom:10px}.groups .grow>.chips{flex:1;min-width:0;margin:0}
+.groups .grow>button.gedit{flex:none;width:28px;height:30px;min-height:0;padding:6px 5px;border:0;background:none;box-shadow:none;color:var(--sub)}
+.groups .grow>button.gedit svg{display:block;width:18px;height:18px}.groups .grow>button.gedit[aria-pressed=true]{color:var(--tomato)}
 .mark .tag.many{min-width:130px;padding:3px 0}
 body .mark .tag.many button{color:var(--ink);display:flex;align-items:center;gap:6px;width:100%;min-height:0;border:0;border-radius:0;background:none;padding:6px 10px;font-size:13px;line-height:17px;text-align:left;white-space:nowrap}
 .mark .tag.many button+button{border-top:1px solid var(--line)}
@@ -1867,13 +1869,14 @@ function penBtn(on){
  const b=el('button',{type:'button',className:'gedit',innerHTML:PEN,onclick:editGroups});
  b.setAttribute('aria-label','그룹 편집');b.setAttribute('aria-pressed',!!on);return b;
 }
+const shownChip={mapGroups:'',listGroups:''};
 function drawGroups(){
  const left=['mapGroups','listGroups'].map(id=>$(id).querySelector('.chips')?.scrollLeft||0);
  const make=btn('＋ 그룹 만들기',()=>{view('listView');gmode='new';gname='';draw(false);$('listGroups').querySelector('input').focus()});
  make.className='add-group';
  const top=groups().length?groupChips():el('div',{className:'chips'},make);
- if(groups().length)top.append(penBtn());
- $('mapGroups').replaceChildren(top);
+ const withPen=(row,on)=>el('div',{className:'grow'},row,penBtn(on));
+ $('mapGroups').replaceChildren(groups().length?withPen(top):top);
  const box=$('listGroups'),chips=groupChips(!!solo);
  const plus=el('button',{type:'button',className:'add-group',onclick:()=>{gmode='new';gname='';draw(false);box.querySelector('input').focus()}},'＋ 그룹');
  if(!groups().length&&gmode!=='pick')chips.append(plus);
@@ -1887,9 +1890,15 @@ function drawGroups(){
    const pen=el('button',{type:'button',className:'grename',innerHTML:PEN,onclick:()=>renameGroup(g)});pen.setAttribute('aria-label',g+' 이름 바꾸기');b.after(pen);
   });
  }
- if(groups().length)chips.append(penBtn(gmode==='pick'||gmode==='new'));
- box.replaceChildren(chips);
- ['mapGroups','listGroups'].forEach((id,i)=>{const c=$(id).querySelector('.chips');if(c)c.scrollLeft=left[i]});
+ box.replaceChildren(groups().length?withPen(chips,gmode==='pick'||gmode==='new'):chips);
+ ['mapGroups','listGroups'].forEach((id,i)=>{
+  const c=$(id).querySelector('.chips');if(!c)return;c.scrollLeft=left[i];
+  // 골라 둔 그룹이 잘려 있으면 다 보이게 넘김
+  const b=c.querySelector('[aria-pressed=true]');if(!b||!c.clientWidth||shownChip[id]===group)return;
+  shownChip[id]=group;
+  const r=c.getBoundingClientRect(),k=b.getBoundingClientRect();
+  if(k.right>r.right)c.scrollLeft+=k.right-r.right+1;else if(k.left<r.left)c.scrollLeft-=r.left-k.left+1;
+ });
  const nameInput=done=>{const i=el('input',{value:gname,placeholder:'그룹 이름 (예: 서울숲)',oninput:()=>gname=i.value,onkeydown:e=>{if(e.key==='Enter')done()}});i.setAttribute('aria-label','그룹 이름');return field(i)};
  if(gmode==='new'){
   box.append(el('div',{className:'form'},nameInput(saveGroupName),el('div',{className:'acts'},btn('만들기',saveGroupName),btn('취소',leaveGroups))));
@@ -3264,7 +3273,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/221;
+const PAGE=/*PAGE*/222;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

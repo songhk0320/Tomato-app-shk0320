@@ -909,14 +909,26 @@ function mergeShared(keep=true,from=SHARED,force=false){
  const own=from===SHARED&&typeof PAGE==='number';
  if(own&&!force&&(data._from||0)>=PAGE)return;
  const before=JSON.stringify(data),sync=data._sync||{},seen=new Set(data._seen||[]),alias={};
- const gone=new Set([...(data._removed||[]),...(data._purged||[])]);
  const mine=id=>everyShop().some(p=>p.id===id);
  // 앱 주인(GitHub 키가 있는 휴대폰)은 자기가 원본이라 덮어쓰지 않음
  let owner=false;try{owner=!!localStorage.getItem('tomato-gh-token')}catch(e){}
+ // 올린 쪽에서 지운 가게는 '삭제한 가게'에도 남기지 않고 지움(백업 불러오기로만 복구). 직접 등록한 가게는 번호가 달라 안 걸림
+ // _dropped: 이렇게 지워진 가게. 백업으로 되살리면 다시 지우지 않고, 올린 쪽이 되살리면 같이 되살림
+ const dropped=new Set(data._dropped||[]);
+ if(!owner){
+  const rm=new Set(S.removed||[]);
+  for(const id of rm){
+   if(dropped.has(id)||!mine(id)||(data._removed||[]).includes(id)||(data._purged||[]).includes(id))continue;
+   data._removed=[...(data._removed||[]),id];data._purged=[...(data._purged||[]),id];dropped.add(id);
+  }
+  for(const id of [...dropped])if(!rm.has(id)){for(const k of ['_removed','_purged'])data[k]=(data[k]||[]).filter(i=>i!==id);dropped.delete(id)}
+  if(dropped.size||data._dropped)data._dropped=[...dropped];
+ }
+ const gone=new Set([...(data._removed||[]),...(data._purged||[])]);
  for(const s of S.added){
   if(mine(s.id)||seen.has(s.id))continue;
   // 받는 사람이 같은 가게를 이미 직접 등록했으면 겹쳐 넣지 않음
-  const twin=everyShop().find(p=>norm(nameOf(p))===norm(S.shops[s.id]?.name||s.q));
+  const twin=everyShop().find(p=>!(dropped.has(p.id)&&gone.has(p.id))&&norm(nameOf(p))===norm(S.shops[s.id]?.name||s.q));
   if(twin){alias[s.id]=twin.id;continue}
   data._added=[...(data._added||[]),s];
   // 메모는 받는 사람에게 없던 가게가 새로 생길 때만 같이 감
@@ -2161,6 +2173,7 @@ async function purgeShop(p){
  delete data[p.id];
  if((data._added||[]).some(a=>a.id===p.id)){
   data._added=data._added.filter(a=>a.id!==p.id);data._removed=(data._removed||[]).filter(i=>i!==p.id);delete found[p.id];
+  data._gone=[...new Set([...(data._gone||[]),p.id])];
  }else data._purged=[...(data._purged||[]),p.id];
  persist();draw();drawResults();
 }
@@ -2367,6 +2380,8 @@ function keepReceived(cur){
  const sync={...data._sync,...cur._sync};
  for(const id of Object.keys(sync))if(!have.has(id))delete sync[id];
  data._sync=sync;
+ // 백업으로 되살린 가게는 다음에 받을 때 다시 지우지 않음
+ const dropped=[...new Set([...(data._dropped||[]),...(cur._dropped||[])])];if(dropped.length)data._dropped=dropped;
  data._from=Math.max(PAGE,cur._from||0,data._from||0);
 }
 function validBackup(b){
@@ -3324,7 +3339,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/225;
+const PAGE=/*PAGE*/226;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;
@@ -3473,10 +3488,12 @@ function buildShared(prev){
   shops[id]=o;
  }
  for(const id of ids)if(data[id]?.memo?.trim())memo[id]=data[id].memo;
- return {added,shops,old:prev?.old||{},memo};
+ const alive=new Set([...added.map(a=>a.id),...BASE.map(p=>p.id).filter(id=>!gone.has(id))]);
+ const removed=[...new Set([...(prev?.removed||[]),...gone,...(data._gone||[])])].filter(id=>!alive.has(id)).sort();
+ return {added,shops,old:prev?.old||{},memo,removed};
 }
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==''&&v[k]!=null).map(k=>[k,stable(v[k])])):v;
-const sameShared=(a,b)=>JSON.stringify(stable({a:a?.added,s:a?.shops,m:a?.memo}))===JSON.stringify(stable({a:b?.added,s:b?.shops,m:b?.memo}));
+const sameShared=(a,b)=>JSON.stringify(stable({a:a?.added,s:a?.shops,m:a?.memo,r:a?.removed||[]}))===JSON.stringify(stable({a:b?.added,s:b?.shops,m:b?.memo,r:b?.removed||[]}));
 function askSecret(msg,hint,ok='저장'){
  return new Promise(res=>{
   const i=el('input',{type:'password',placeholder:hint});i.setAttribute('aria-label',hint);
@@ -3590,7 +3607,8 @@ function shareChanges(prev,next){
  const gone=new Set([...(data._removed||[]),...(data._purged||[])]);
  const name=id=>next.shops[id]?.name||prev.shops?.[id]?.name||shopName(id,now.get(id)?.q||old.get(id)?.q||BASE.find(p=>p.id===id)&&nameOf(BASE.find(p=>p.id===id)));
  const added=[...now.keys()].filter(id=>!old.has(id));
- const removed=[...new Set([...[...old.keys()].filter(id=>!now.has(id)),...Object.keys(prev.shops||{}).filter(id=>gone.has(id))])];
+ const removed=[...new Set([...[...old.keys()].filter(id=>!now.has(id)),...Object.keys(prev.shops||{}).filter(id=>gone.has(id)),
+  ...(next.removed||[]).filter(id=>!(prev.removed||[]).includes(id)&&everyShop().some(p=>p.id===id))])];
  const changed=[];
  for(const id of Object.keys(next.shops)){
   if(added.includes(id)||removed.includes(id))continue;

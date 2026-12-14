@@ -699,6 +699,11 @@ body .dbox .opt[aria-pressed=true]{border-color:var(--tomato);color:var(--tomato
 body .dbox .opt[aria-pressed=true] i{border:5px solid var(--tomato)}
 body #listGroups .gadd{display:block;width:100%;min-height:0;margin:8px 0;padding:10px;font-size:14px;border:1px dashed var(--tomato);border-radius:12px;background:#fff;color:var(--tomato)}
 body #listView>.mini #shopSortBtn{padding:5px 24px 5px 10px}
+.form.gfind{display:flex;flex-direction:row;align-items:stretch;gap:6px}
+.gfind>:first-child{flex:1;min-width:0;margin:0}
+.gfind input{width:100%;box-sizing:border-box}
+#listView .gfind button.gfirst{flex:none;width:auto;margin:0;padding:0 12px;white-space:nowrap;font-size:13px;font-weight:700;border:1px solid #f1cfc6;border-radius:12px;background:#fff;color:#8a6a62}
+#listView .gfind button.gfirst[aria-pressed="true"]{background:#d9432f;border-color:#d9432f;color:#fff}
 </style>
 </head>
 <body>
@@ -811,7 +816,7 @@ const named=p=>norm(`${nameOf(p)} ${found[p.id]?.place_name||''}`).includes(menu
 // 내가 만든 그룹. 가게 하나는 한 그룹에 담김
 let group='',gmode=null,gname='';
 // 그룹 편집 중에 고른 것은 '완료'를 눌러야 반영. gdraft: 가게→그룹, gundo: 뒤로가기용 이전 상태, gq: 편집 화면 검색어
-let gdraft={},gundo=[],gq='',addGroup='';
+let gdraft={},gundo=[],gq='',addGroup='',gfirst=false;
 const groupNow=id=>id in gdraft?gdraft[id]:data[id]?.group;
 const dirtyGroups=()=>Object.keys(gdraft).some(id=>gdraft[id]!==data[id]?.group);
 function leaveGroups(){gdraft={};gundo=[];gq='';gmode=null;gname='';draw()}
@@ -1788,11 +1793,14 @@ function drawGroups(){
   const filter=()=>{const q=gq.replace(/\s/g,'').toLowerCase();for(const r of rows)r.hidden=!r.dataset.name.includes(q)};
   const search=el('input',{value:gq,placeholder:'가게 검색',enterKeyHint:'search',oninput:()=>{gq=search.value;filter()},onkeydown:e=>{if(e.key==='Enter')search.blur()}});search.setAttribute('aria-label','가게 검색');
   filter();
+  // '선택 먼저'를 켜면 체크한 가게를 위로. 체크하는 동안에는 줄이 움직이지 않음
+  const list=gfirst?[...rows].sort((a,b)=>b.querySelector('input').checked-a.querySelector('input').checked):rows;
+  const first=el('button',{type:'button',className:'gfirst',onclick:()=>{gfirst=!gfirst;draw(false)}},'체크한 가게 위로 ↑');first.setAttribute('aria-pressed',gfirst);
   const done=btn('완료',finishGroup);done.className='ok';
   const add=btn('＋ 새 가게 추가',()=>{view('addView');addGroup=group});add.className='gadd';
-  box.append(add,el('div',{className:'form'},field(search)),
+  box.append(add,el('div',{className:'form gfind'},field(search),first),
    el('p',{className:'addr'},`'${group}'에 담을 가게를 체크하고 완료를 눌러 주세요.`),
-   el('div',{className:'picks'},...rows),
+   el('div',{className:'picks'},...list),
    el('div',{className:'card-end'},del),
    el('div',{className:'gbar'},btn('취소',cancelGroups),done));
  }
@@ -2990,7 +2998,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/199;
+const PAGE=/*PAGE*/200;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

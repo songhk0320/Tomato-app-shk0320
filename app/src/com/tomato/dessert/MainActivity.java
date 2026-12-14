@@ -314,6 +314,7 @@ public class MainActivity extends Activity {
       }
       // 이 APK는 누르기 전까지 새 버전을 적용하지 않음
       @JavascriptInterface public boolean holds() { return true; }
+      @JavascriptInterface public void checkNow() { runOnUiThread(new Runnable() { public void run() { checked = 0; checkUpdate(); } }); }
       @JavascriptInterface public void exit() {
         runOnUiThread(new Runnable() { public void run() { finish(); } });
       }

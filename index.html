@@ -655,6 +655,8 @@ body #rec .rform .visit>.clr{margin-top:6px}
 .groups .gbar button.ok{background:var(--tomato);border-color:var(--tomato);color:#fff}
 .skipday{display:flex;align-items:center;justify-content:center;gap:6px;margin:0 0 14px;font-size:14px;color:var(--sub)}
 .skipday input{width:16px;height:16px;margin:0;accent-color:var(--tomato)}
+#quit{display:block;margin:0 auto 12px;padding:8px 22px;font-size:14px;color:var(--sub);background:#fff;border:1px solid var(--line);border-radius:999px}
+.dbox p{white-space:pre-line}
 </style>
 </head>
 <body>
@@ -696,6 +698,13 @@ body #rec .rform .visit>.clr{margin-top:6px}
 <div class="backup"><h2>🧾 먹은 기록 내보내기</h2>
 <p class="addr">영수증 모양의 이미지나 PDF로 저장해요.</p>
 <div class="acts"><button type="button" id="rcpt">영수증 만들기</button></div></div>
+<div class="backup"><h2>🔄 업데이트</h2>
+<p class="addr">새 버전이 있는지 바로 확인해요.</p>
+<div class="acts"><button type="button" id="upd">업데이트 확인</button></div></div>
+<div class="backup"><h2>☁️ 가게 공유</h2>
+<p class="addr">내 가게 정보를 모두에게 보내요. 앱 주인 전용이에요.</p>
+<div class="acts"><button type="button" id="upl">GitHub에 올리기</button></div></div>
+<button type="button" id="quit">앱 나가기</button>
 </section>
 </main>
 <button type="button" id="top" aria-label="맨 위로" hidden>↑</button>
@@ -2783,7 +2792,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/186;
+const PAGE=/*PAGE*/187;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null;
 function applyNow(){
@@ -2809,9 +2818,87 @@ async function lookUpdate(){
  try{if(Number(localStorage.getItem(PEND))>PAGE)offerVersion()}catch(e){}
  try{
   const v=(await (await fetch(SOURCE+'version.json?t='+Date.now(),{cache:'no-store'})).json()).v;
-  if(v>PAGE){try{localStorage.setItem(PEND,v)}catch(e){}offerVersion()}
+  if(v>PAGE){if(v===Number(localStorage.getItem(UPLOADED))){asked=true;return}try{localStorage.setItem(PEND,v)}catch(e){}offerVersion()}
  }catch(e){}
 }
+// ── 더보기: 수동 업데이트, 가게 공유 올리기, 나가기 ──
+const UPLOADED='tomato-uploaded',TOKEN='tomato-gh-token',REPO='songhk0320/Tomato-app-shk0320';
+async function checkNow(){
+ let v;
+ try{v=(await (await fetch(SOURCE+'version.json?t='+Date.now(),{cache:'no-store'})).json()).v}catch(e){return say('인터넷 연결을 확인해 주세요.')}
+ if(!(v>PAGE)||!window.Android?.applyUpdate)return say('최신 버전이에요.');
+ if(!await ask('새 버전이 있어요. 업데이트할까요?','업데이트'))return;
+ if(ready)return applyNow();
+ window.Android.checkNow?.();
+ say('업데이트를 받는 중이에요.');
+ wanted=setTimeout(()=>{wanted=null;document.querySelector('.dlg')?.cancel();say('앱을 한 번 껐다 켜면 받아져요.')},10000);
+}
+// 남에게 전할 가게 정보만 뽑음. 메모는 직접 등록한 가게 것만(상대에게 없는 가게일 때만 쓰임)
+function buildShared(prev){
+ const gone=new Set([...(data._removed||[]),...(data._purged||[])]);
+ const added=(data._added||[]).filter(a=>!gone.has(a.id));
+ const ids=[...new Set([...Object.keys(data).filter(k=>!k.startsWith('_')&&!gone.has(k)),...added.map(a=>a.id)])];
+ const shops={},memo={};
+ for(const id of ids){
+  const x=data[id]||{},o={};
+  for(const f of ['name','type','menu','menuDate','info','group'])if(x[f]!=null)o[f]=x[f];
+  shops[id]=o;
+ }
+ for(const a of added)if(data[a.id]?.memo?.trim())memo[a.id]=data[a.id].memo;
+ return {added,shops,old:prev?.old||{},memo};
+}
+const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==''&&v[k]!=null).map(k=>[k,stable(v[k])])):v;
+const sameShared=(a,b)=>JSON.stringify(stable({a:a?.added,s:a?.shops,m:a?.memo}))===JSON.stringify(stable({a:b?.added,s:b?.shops,m:b?.memo}));
+function askToken(){
+ return new Promise(res=>{
+  const i=el('input',{type:'password',placeholder:'GitHub 키 붙여넣기'});i.setAttribute('aria-label','GitHub 키');
+  const done=v=>{box.remove();res(v)},box=el('div',{className:'dlg'});
+  box.append(el('div',{className:'dbox'},el('p',{},'GitHub 키를 한 번만 넣어 주세요. 이 휴대폰에만 저장돼요.'),field(i),
+   el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:()=>done('')}),el('button',{type:'button',className:'ok',textContent:'저장',onclick:()=>done(i.value.trim())}))));
+  box.cancel=()=>done('');box.onclick=e=>{if(e.target===box)done('')};document.body.append(box);
+ });
+}
+let uploading=false;
+async function upload(){
+ if(uploading)return;
+ let token='';try{token=localStorage.getItem(TOKEN)||''}catch(e){}
+ if(!token){token=await askToken();if(!token)return;try{localStorage.setItem(TOKEN,token)}catch(e){}}
+ uploading=true;$('upl').disabled=true;$('upl').textContent='확인하는 중…';
+ const gh=async(path,body,method,raw)=>{
+  const r=await fetch(`https://api.github.com/repos/${REPO}/${path}`,{method:method||(body?'POST':'GET'),cache:'no-store',
+   headers:{Authorization:'Bearer '+token,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json'},body:body&&JSON.stringify(body)});
+  if(!r.ok)throw Object.assign(new Error('github'),{status:r.status});
+  return raw?r.text():r.json();
+ };
+ try{
+  const head=(await gh('git/ref/heads/main')).object.sha;
+  const page=await gh('contents/index.html?ref='+head,null,'GET',true);
+  const ver=JSON.parse(await gh('contents/version.json?ref='+head,null,'GET',true)).v;
+  const A='/*SHARED*'+'/',B='/*ENDSHARED*'+'/',i=page.indexOf(A)+A.length,j=page.indexOf(B);
+  if(i<A.length||j<0)throw new Error('marker');
+  const prev=JSON.parse(page.slice(i,j)),next=buildShared(prev);
+  if(sameShared(prev,next)){say('새로 올릴 내용이 없어요.');return}
+  const memos=Object.keys(next.memo).length;
+  if(!await ask(`가게 ${Object.keys(next.shops).length}곳 정보를 올릴까요?\n누구나 볼 수 있어요. (새 가게 메모 ${memos}개 포함)`,'올리기'))return;
+  $('upl').textContent='올리는 중…';
+  const v=ver+1,json=JSON.stringify(next).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
+  const text=(page.slice(0,i)+json+page.slice(j)).replace(/const PAGE=\/\*PAGE\*\/\d+;/,()=>`const PAGE=/*PAGE*/${v};`);
+  const sum=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+  const base=(await gh('git/commits/'+head)).tree.sha;
+  const tree=await gh('git/trees',{base_tree:base,tree:[{path:'index.html',mode:'100644',type:'blob',content:text},{path:'version.json',mode:'100644',type:'blob',content:`{"v": ${v}, "sha256": "${sum}"}\n`}]});
+  const commit=await gh('git/commits',{message:`v${v}: 앱에서 가게 정보 올림`,tree:tree.sha,parents:[head]});
+  await gh('git/refs/heads/main',{sha:commit.sha},'PATCH');
+  try{localStorage.setItem(UPLOADED,v)}catch(e){}
+  say('올렸어요. 5분쯤 뒤부터 다른 사람 앱에 팝업이 떠요.');
+ }catch(e){
+  if(e.status===401){try{localStorage.removeItem(TOKEN)}catch(x){}say('GitHub 키가 맞지 않아요. 다시 눌러서 넣어 주세요.')}
+  else if(e.status===403||e.status===404){try{localStorage.removeItem(TOKEN)}catch(x){}say('이 키에는 올릴 권한이 없어요. 키 설정을 확인해 주세요.')}
+  else say('올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');
+ }finally{uploading=false;$('upl').disabled=false;$('upl').textContent='GitHub에 올리기'}
+}
+$('upd').onclick=checkNow;
+$('upl').onclick=upload;
+$('quit').onclick=async()=>{if(await ask('앱을 종료할까요?','종료')){saveUI();window.Android?.exit?.()}};
 // 지금 합치면 이 사람에게 보이는 내용이 달라지는지 미리 해 봄
 function newsIds(){
  if(!SHARED)return [];

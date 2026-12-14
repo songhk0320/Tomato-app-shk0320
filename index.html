@@ -733,6 +733,12 @@ body .recpick .rnone{margin:8px 0;font-size:13px;color:var(--sub)}
 .pstop .brief p.lmemo{margin-bottom:4px}
 body .picker .padd{flex:none;width:100%;min-height:0;margin:0 0 8px;padding:10px;font-size:14px;font-weight:700;border:1px dashed var(--tomato);border-radius:12px;background:#fff;color:var(--tomato)}
 .recpick .rsel small.rnew{color:var(--tomato)}
+body .tmode{display:flex;gap:4px}
+body .tmode button{flex:1 1 auto;min-height:0;padding:6px 4px;font-size:13px;white-space:nowrap}
+body .tmode button[aria-pressed=true]{background:var(--tomato);border-color:var(--tomato);color:#fff}
+.form .range.named{grid-template-columns:2.4em 1fr auto 1fr}
+.range em{font-style:normal;font-size:13px;color:var(--sub)}
+body .tfill{min-height:0;padding:7px;font-size:13px;border-style:dashed}
 </style>
 </head>
 <body>
@@ -1392,19 +1398,51 @@ function toTime(v){
 }
 const RANGE=/^(?:매일\s*)?(\d{1,2}:\d{2})\s*[-~–]\s*(\d{1,2}:\d{2})$/;
 const DAYS=['월','화','수','목','금','토','일'];
+// 영업시간·브레이크타임 입력 방식: 매일 같음 / 평일·주말 / 요일별 / 직접
+const TMODES=[['all','매일'],['week','평일·주말'],['day','요일별'],['text','직접']];
+const WEEK=['평일','주말'];
+const rowKeys=(k,mode)=>mode==='week'?WEEK.map((n,i)=>[n,k+'W'+i]):mode==='day'?DAYS.map((n,i)=>[n,k+'D'+i]):[['',k]];
+// 저장된 글을 알맞은 방식의 칸에 풀어 넣음. 모르는 모양이면 '직접'에 그대로
+function readTimes(f,k,text){
+ const t=text.trim(),set=(key,a,b)=>{f[key+'A']=toTime(a);f[key+'B']=toTime(b)};
+ for(const [mode] of TMODES)for(const [,key] of rowKeys(k,mode))f[key+'A']=f[key+'B']='';
+ f[k+'T']='';f[k+'M']='all';
+ if(!t)return;
+ const one=t.match(RANGE);
+ if(one){set(k,one[1],one[2]);return}
+ const parts=t.split(/\s*[,\/]\s*/).map(x=>x.match(/^(평일|주말|[월화수목금토일](?:\s*[-~]\s*[월화수목금토일])?)\s+(\d{1,2}:\d{2})\s*[-~–]\s*(\d{1,2}:\d{2})$/));
+ if(parts.every(Boolean)){
+  if(parts.every(m=>WEEK.includes(m[1]))){f[k+'M']='week';for(const m of parts)set(k+'W'+WEEK.indexOf(m[1]),m[2],m[3]);return}
+  if(parts.every(m=>!WEEK.includes(m[1]))){
+   f[k+'M']='day';
+   for(const m of parts){const [x,y=x]=m[1].split(/\s*[-~]\s*/);for(let i=DAYS.indexOf(x);;i=(i+1)%7){set(k+'D'+i,m[2],m[3]);if(DAYS[i]===y)break}}
+   return;
+  }
+ }
+ f[k+'M']='text';f[k+'T']=text;
+}
+function writeTimes(f,k){
+ const mode=f[k+'M'],time=key=>{const a=toTime(f[key+'A']),b=toTime(f[key+'B']);return a&&b?`${a} - ${b}`:''};
+ if(mode==='text')return f[k+'T'].trim();
+ if(mode==='week')return rowKeys(k,mode).map(([n,key])=>time(key)&&`${n} ${time(key)}`).filter(Boolean).join(', ');
+ if(mode==='day'){
+  // 시간이 같은 요일이 이어지면 "월-목"처럼 묶음
+  const runs=[];
+  rowKeys(k,mode).forEach(([n,key],i)=>{const v=time(key),r=runs[runs.length-1];if(!v)return;if(r&&r.v===v&&r.i===i-1){r.to=n;r.i=i}else runs.push({from:n,to:n,v,i})});
+  return runs.map(r=>`${r.from}${r.to===r.from?'':'-'+r.to} ${r.v}`).join(', ');
+ }
+ return time(k);
+}
 function toForm(info){
  const f={addr:info.addr||'',way:info.way||'',tel:info.tel||'',insta:info.insta||''};
- for(const k of ['hours','brk']){
-  const m=(info[k]||'').trim().match(RANGE);
-  f[k+'A']=m?toTime(m[1]):'';f[k+'B']=m?toTime(m[2]):'';f[k+'T']=m?'':info[k]||'';
- }
+ for(const k of ['hours','brk'])readTimes(f,k,info[k]||'');
  const off=(info.off||'').trim(),words=off.split(/[,·\/\s]+/).filter(x=>x&&x!=='매주');
  const simple=words.length&&words.every(x=>/^([월화수목금토일](요일)?|연중무휴|없음)$/.test(x));
  f.days=new Set(simple?words.map(x=>/연중|없음/.test(x)?'연중무휴':x[0]):[]);f.offT=simple?'':off;
  return f;
 }
 function fromForm(f){
- const range=k=>{const a=toTime(f[k+'A']),b=toTime(f[k+'B']);return a&&b?`${a} - ${b}`:f[k+'T'].trim()};
+ const range=k=>writeTimes(f,k);
  const days=f.days.has('연중무휴')?'연중무휴':DAYS.filter(d=>f.days.has(d)).join(', ');
  return {hours:range('hours'),brk:range('brk'),off:[days,f.offT.trim()].filter(Boolean).join(' / '),addr:f.addr.trim(),way:f.way.trim(),tel:f.tel.trim(),insta:f.insta.trim()};
 }
@@ -1592,9 +1630,20 @@ function infoBox(id){
   return field(i);
  };
  const group=(title,...kids)=>el('div',{className:'grp'},el('b',{},title),...kids);
- const range=(k,title,a,b)=>group(title,
-  el('div',{className:'range'},input(k+'A',title+' 시작',a,true),el('span',{},'~'),input(k+'B',title+' 끝',b,true)),
-  input(k+'T',title+' 직접 입력','요일마다 다르면 여기에 직접 입력'));
+ const range=(k,title,a,b)=>{
+  const mode=v[k+'M'],keys=rowKeys(k,mode);
+  const tabs=el('div',{className:'tmode'},...TMODES.map(([m,l])=>{const c=el('button',{type:'button',onclick:()=>{v[k+'M']=m;draw(false)}},l);c.setAttribute('aria-pressed',m===mode);return c}));
+  if(mode==='text')return group(title,tabs,input(k+'T',title+' 직접 입력','예: 월-금 09:00-21:00'));
+  const rows=keys.map(([n,key])=>{const name=`${title} ${n}`.trim();return el('div',{className:'range'+(n?' named':'')},...(n?[el('em',{},n)]:[]),input(key+'A',name+' 시작',a,true),el('span',{},'~'),input(key+'B',name+' 끝',b,true))});
+  // 요일별: 처음 적은 시간을 빈 요일에 한 번에 넣음
+  const fill=el('button',{type:'button',className:'tfill',textContent:'첫 시간을 빈칸에 채우기',onclick:()=>{
+   const from=keys.find(([,key])=>toTime(v[key+'A'])&&toTime(v[key+'B']))?.[1];
+   if(!from){say('한 요일의 시작과 끝을 먼저 적어 주세요.');return}
+   for(const [,key] of keys)if(!v[key+'A']&&!v[key+'B']){v[key+'A']=toTime(v[from+'A']);v[key+'B']=toTime(v[from+'B'])}
+   draw(false);
+  }});
+  return group(title,tabs,...rows,...(mode==='day'?[fill]:[]));
+ };
  const chips=el('div',{className:'days'},...[...DAYS,'연중무휴'].map(d=>{
   const c=el('button',{type:'button',onclick:()=>{
    if(v.days.has(d))v.days.delete(d);else{if(d==='연중무휴')v.days.clear();else v.days.delete('연중무휴');v.days.add(d)}
@@ -3275,7 +3324,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/223;
+const PAGE=/*PAGE*/224;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

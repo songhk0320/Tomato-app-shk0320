@@ -1647,10 +1647,11 @@ function badge(id){const e=el('span',{}),box=el('span',{className:'badges'},e,el
 function drawClosed(){
  const next=new Date();next.setDate(next.getDate()+1);
  $('closed').replaceChildren(...[['오늘',new Date()],['내일',next]].map(([label,day])=>{
-  const list=ALL.filter(p=>closedToday(p.id,day));
+  // 위에서 그룹을 골랐으면 그 그룹의 휴무 가게만
+  const list=ALL.filter(p=>inGroup(p)&&closedToday(p.id,day));
   return el('div',{className:'rests some'},el('b',{},`${label} 휴무 : ${list.length}곳`),...list.map(p=>el('button',{type:'button',onclick:()=>{
    mark();if(menuq)setQuery('');
-   if(group||gmode)pickGroup('');
+   if(gmode)pickGroup('');
    showOnMap(p.id);
   }},nameOf(p))));
  }));
@@ -3383,7 +3384,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/230;
+const PAGE=/*PAGE*/231;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

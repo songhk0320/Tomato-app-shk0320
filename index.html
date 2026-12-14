@@ -311,7 +311,7 @@ input:focus,textarea:focus{border-color:#7d8a84}
 .groups .grow{display:flex;align-items:center;gap:4px;margin-bottom:10px}.groups .grow>.chips{flex:1;min-width:0;margin:0}
 .groups .grow>button.gedit{flex:none;width:28px;height:30px;min-height:0;padding:6px 5px;border:0;background:none;box-shadow:none;color:var(--sub)}
 .groups .grow>button.gedit svg{display:block;width:18px;height:18px}.groups .grow>button.gedit[aria-pressed=true]{color:var(--tomato)}
-.mark .tag.many{min-width:130px;padding:3px 0}
+.mark .tag.many{min-width:130px;padding:3px 0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 body .mark .tag.many button{color:var(--ink);display:flex;align-items:center;gap:6px;width:100%;min-height:0;border:0;border-radius:0;background:none;padding:6px 10px;font-size:13px;line-height:17px;text-align:left;white-space:nowrap}
 .mark .tag.many button+button{border-top:1px solid var(--line)}
 body .mark .tag.many i.pin{position:static;flex:none;width:9px;height:9px;border:0;box-shadow:none;margin:0}
@@ -1105,6 +1105,13 @@ const passes=p=>{
 };
 function paintFilter(){for(const b of $('legend').querySelectorAll('[data-f]'))b.setAttribute('aria-pressed',picked[groupOf(b.dataset.f)]===b.dataset.f)}
 for(const b of $('legend').querySelectorAll('[data-f]'))b.onclick=()=>{const f=b.dataset.f,g=groupOf(f);picked[g]=picked[g]===f?'':f;paintFilter();drawPins()};
+function zoomInto(near){
+ const at=near.map(x=>found[x.shopId]),span=k=>Math.max(...at.map(f=>+f[k]))-Math.min(...at.map(f=>+f[k])),level=map.getLevel?.();
+ if(!(level>3&&Math.max(span('y'),span('x'))>0.0008))return false;
+ const b=new kakao.maps.LatLngBounds();near.forEach(x=>b.extend(x.pos));map.setBounds(b,58,48,40,32);
+ if(map.getLevel()>=level){map.setCenter(near[0].pos);map.setLevel(level-1)}
+ countStacks();return true;
+}
 function drawPins(){
  if(!map)return;
  pins.forEach(o=>o.setMap(null));pins=[];
@@ -1137,9 +1144,13 @@ function drawPins(){
    if(!open)return;
    o.setZIndex(10);
    if(near.length<2){tag.hidden=false;fit(tag);return}
+   // 많이 겹친 곳은 목록 대신 그 가게들이 보이게 확대. 같은 건물처럼 더 벌어지지 않으면 목록을 보여 줌
+   if(near.length>6&&zoomInto(near))return;
    many.replaceChildren(...near.map(x=>el('button',{type:'button',onclick:()=>x.show()},el('i',{className:x.dot.className}),x.label,...(isOpen(x.shopId)?[el('em',{className:'spark'},'✦')]:[]))));
    for(const [i,x] of near.entries())many.children[i].firstChild.classList.toggle('open',isOpen(x.shopId));
-   many.hidden=false;fit(many);
+   // 목록이 지도보다 길면 지도가 멀리 밀려나므로 높이를 정하고 안에서 넘겨 봄
+   many.style.maxHeight=Math.max(120,Math.min(240,$('map').clientHeight-24))+'px';
+   many.hidden=false;many.scrollTop=0;fit(many);
   };
   o.content.append(many);o.dot=dot;o.label=name;
   o.shopId=p.id;o.pos=pos;o.isOpen=()=>!tag.hidden;o.show=()=>{closeTags();tag.hidden=false;o.setZIndex(10);fit(tag)};
@@ -3384,7 +3395,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/231;
+const PAGE=/*PAGE*/232;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

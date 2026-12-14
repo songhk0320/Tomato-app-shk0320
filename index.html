@@ -1160,8 +1160,10 @@ function drawPins(){
    if(near.length<2){tag.hidden=false;fit(tag);return}
    // 많이 겹친 곳은 목록 대신 그 가게들이 보이게 확대. 같은 건물처럼 더 벌어지지 않으면 목록을 보여 줌
    if(near.length>6&&zoomInto(near))return;
-   many.replaceChildren(...near.map(x=>el('button',{type:'button',onclick:()=>x.show()},el('i',{className:x.dot.className}),x.label,...(!plain&&isOpen(x.shopId)?[el('em',{className:'spark'},'✦')]:[]))));
-   for(const [i,x] of near.entries())many.children[i].firstChild.classList.toggle('open',!plain&&isOpen(x.shopId));
+   // 목록은 늘 가나다순
+   const list=[...near].sort((a,b)=>a.label.localeCompare(b.label,'ko'));
+   many.replaceChildren(...list.map(x=>el('button',{type:'button',onclick:()=>x.show()},el('i',{className:x.dot.className}),x.label,...(!plain&&isOpen(x.shopId)?[el('em',{className:'spark'},'✦')]:[]))));
+   for(const [i,x] of list.entries())many.children[i].firstChild.classList.toggle('open',!plain&&isOpen(x.shopId));
    // 목록이 지도보다 길면 지도가 멀리 밀려나므로 높이를 정하고 안에서 넘겨 봄
    many.style.maxHeight=Math.max(120,Math.min(240,$('map').clientHeight-24))+'px';
    many.hidden=false;many.scrollTop=0;fit(many);
@@ -3412,7 +3414,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/235;
+const PAGE=/*PAGE*/236;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

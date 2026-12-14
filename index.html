@@ -647,8 +647,8 @@ body #rec .rform .visit .item+.item{border-top-color:#e8a89c}
 body #rec .rform .visit.alt .item+.item{border-top-color:#dfb678}
 body #rec .rform .visit>.clr{margin-top:6px}
 /* 그룹 편집: 이름 옆 작은 연필, 아래에 붙는 취소·완료 */
-.groups .chips>button.grename{flex:none;width:24px;height:24px;min-height:0;margin-left:-6px;padding:5px;border:0;background:none;box-shadow:none;color:var(--sub)}
-.grename svg{display:block;width:14px;height:14px}
+.grename{display:inline-block;vertical-align:-3px;margin:-6px -6px -6px 2px;padding:6px 4px}
+.grename svg{display:block;width:13px;height:13px}
 .picks label[hidden]{display:none}
 .groups .gbar{position:fixed;left:0;right:0;bottom:calc(65px + env(safe-area-inset-bottom));z-index:15;display:flex;gap:8px;padding:8px 72px 8px 16px;background:var(--bg);border-top:1px solid var(--line)}
 .groups:has(.gbar){padding-bottom:64px}
@@ -1818,7 +1818,7 @@ function dragChip(b){
  },{passive:true});
  // 잡은 버튼은 손가락을 따라가되 '전체' 오른쪽부터 연필 왼쪽까지만 움직임
  const place=()=>{
-  const row=b.parentNode,r=row.getBoundingClientRect(),all=row.firstElementChild,pen=row.querySelector(':scope>.gedit');
+  const row=b.parentNode,r=row.getBoundingClientRect(),all=row.firstElementChild,pen=row.querySelector(':scope>.add-group');
   const lo=Math.max(r.left,all.getBoundingClientRect().right+4),hi=Math.min(r.right,pen?pen.getBoundingClientRect().left:r.right)-b.offsetWidth-3;
   return Math.max(lo,Math.min(x-grab,hi));
  };
@@ -1872,14 +1872,15 @@ function penBtn(on){
 const shownChip={mapGroups:'',listGroups:''};
 function drawGroups(){
  const left=['mapGroups','listGroups'].map(id=>$(id).querySelector('.chips')?.scrollLeft||0);
- const make=btn('＋ 그룹 만들기',()=>{view('listView');gmode='new';gname='';draw(false);$('listGroups').querySelector('input').focus()});
+ const make=btn(groups().length?'＋ 그룹':'＋ 그룹 만들기',()=>{view('listView');gmode='new';gname='';draw(false);$('listGroups').querySelector('input').focus()});
  make.className='add-group';
  const top=groups().length?groupChips():el('div',{className:'chips'},make);
+ if(groups().length)top.append(make);
  const withPen=(row,on)=>el('div',{className:'grow'},row,penBtn(on));
  $('mapGroups').replaceChildren(groups().length?withPen(top):top);
  const box=$('listGroups'),chips=groupChips(!!solo);
  const plus=el('button',{type:'button',className:'add-group',onclick:()=>{gmode='new';gname='';draw(false);box.querySelector('input').focus()}},'＋ 그룹');
- if(!groups().length&&gmode!=='pick')chips.append(plus);
+ if(!gmode)chips.append(plus);
  // 편집 중에는 그룹 이름을 눌러 고칠 그룹을 바꿈
  if(gmode==='pick'){
   [...chips.children].forEach((b,i)=>{
@@ -1887,7 +1888,8 @@ function drawGroups(){
    const g=groups()[i-1];if(!g)return;
    b.setAttribute('aria-pressed',g===group);
    b.onclick=()=>{if(g===group)return;group=gname=g;draw()};
-   const pen=el('button',{type:'button',className:'grename',innerHTML:PEN,onclick:()=>renameGroup(g)});pen.setAttribute('aria-label',g+' 이름 바꾸기');b.after(pen);
+   // 이름 바꾸는 연필은 그룹 칸 안에
+   const pen=el('span',{className:'grename',innerHTML:PEN,onclick:e=>{e.stopPropagation();renameGroup(g)}});pen.setAttribute('role','button');pen.setAttribute('aria-label',g+' 이름 바꾸기');b.append(pen);
   });
  }
  box.replaceChildren(groups().length?withPen(chips,gmode==='pick'||gmode==='new'):chips);
@@ -1933,7 +1935,7 @@ function drawGroups(){
   search.addEventListener('input',paintAll);for(const r of rows)r.addEventListener('change',paintAll);paintAll();
   const done=btn('완료',finishGroup);done.className='ok';
   const add=btn('＋ 새 가게 추가',()=>{view('addView');addGroup=group});add.className='gadd';
-  box.append(el('div',{className:'gtop'},plus,add),el('div',{className:'form gfind'},field(search),first),
+  box.append(el('div',{className:'gtop'},add),el('div',{className:'form gfind'},field(search),first),
    el('p',{className:'addr'},`'${group}'에 담을 가게를 체크하고 완료를 눌러 주세요.`),
    el('div',{className:'picks gallbox'},allRow),
    el('div',{className:'picks'},...list),
@@ -3273,7 +3275,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/222;
+const PAGE=/*PAGE*/223;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

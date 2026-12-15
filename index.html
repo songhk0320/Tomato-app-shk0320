@@ -750,7 +750,7 @@ body .tmode button[aria-pressed=true]{background:var(--tomato);border-color:var(
 .range em{font-style:normal;font-size:13px;color:var(--sub)}
 body .tfill{min-height:0;padding:7px;font-size:13px;border-style:dashed}
 #map{position:relative;overflow:hidden;touch-action:none}
-.turnbox{position:absolute;inset:0}.mapin{width:100%;height:100%}
+.turnbox{position:absolute;inset:0;z-index:0}.ghost{z-index:20;pointer-events:none}.mapin{width:100%;height:100%}
 #map.turned .mark,#map.turned .me{rotate:var(--unrot)}
 #north{position:absolute;right:13px;top:56px;z-index:30;width:34px;height:34px;padding:0;border-radius:50%;display:grid;place-items:center;box-shadow:0 1px 6px #0004}
 #north[hidden]{display:none}
@@ -2950,22 +2950,35 @@ function turnMap(view,map){
  const lock=()=>{const free=!deg&&!g;map.setDraggable(free);map.setZoomable(free)};
  // 지금 보는 곳에서 지도 위 거리(x,y 픽셀)만큼 떨어진 좌표
  const shift=(x,y)=>{const pr=map.getProjection(),c=pr.containerPointFromCoords(map.getCenter());return pr.coordsFromContainerPoint(new kakao.maps.Point(c.x+x,c.y+y))};
+ // 돌아간 상태에서 확대 단계를 바꾸면 새 지도를 받는 동안 하얘지므로, 방금 보던 화면을 잠깐 덮어 둠
+ let ghost=null,timer=0;
+ const drop=()=>{clearTimeout(timer);ghost?.remove();ghost=null};
+ const hold=()=>{drop();ghost=spin.cloneNode(true);ghost.classList.add('ghost');view.append(ghost);timer=setTimeout(drop,1500)};
+ kakao.maps.event.addListener(map,'tilesloaded',drop);
+ // 두 손가락 처리를 직접 맡음. 북쪽이 위일 때는 비틀기 전까지 카카오 지도가 확대·축소를 그대로 함
+ const take=()=>{g.live=true;lock();if(!big)size(true)};
  const fingers=e=>[...e.touches].filter(t=>view.contains(t.target));
  const pair=(a,b)=>({x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,a:Math.atan2(b.clientY-a.clientY,b.clientX-a.clientX)*180/Math.PI,d:Math.hypot(b.clientX-a.clientX,b.clientY-a.clientY)||1});
  view.addEventListener('touchstart',e=>{
   if(e.target.closest('.tag'))return;
   const f=fingers(e);
+  drop();
   if(f.length===1){pinching=false;one=deg?{x:f[0].clientX,y:f[0].clientY,on:false}:null;return}
   if(g)return;
   const r=view.getBoundingClientRect();
   g={p0:pair(f[0],f[1]),ox:r.left+r.width/2,oy:r.top+r.height/2,deg,now:deg,off:null};
-  g.p=g.p0;one=null;pinching=true;lock();if(!big)size(true);
+  g.p=g.p0;one=null;pinching=true;if(deg)take();
  },{capture:true,passive:true});
  view.addEventListener('touchmove',e=>{
   const f=fingers(e);
   if(g&&f.length>1){
-   e.preventDefault();e.stopPropagation();
-   const p=g.p=pair(f[0],f[1]),da=((p.a-g.p0.a)%360+540)%360-180;
+   let p=pair(f[0],f[1]),da=((p.a-g.p0.a)%360+540)%360-180;
+   if(!g.live){
+    if(Math.abs(da)<=10)return;
+    // 여기부터 회전. 지금 손 위치를 새 출발점으로 잡음
+    g.p0=p;g.off=0;da=0;take();
+   }
+   e.preventDefault();e.stopPropagation();g.p=p;
    // 확대하다가 실수로 돌아가지 않게 10도 넘게 비틀어야 회전 시작
    if(g.off===null&&Math.abs(da)>10)g.off=Math.sign(da)*10;
    g.now=g.deg+(g.off===null?0:da-g.off);g.k=p.d/g.p0.d;
@@ -2983,6 +2996,7 @@ function turnMap(view,map){
   if(one?.on)pinTapAt=Date.now();
   if(!fingers(e).length)one=null;
   if(!g||fingers(e).length>1)return;
+  if(!g.live){g=null;pinTapAt=Date.now();return}
   const {p0,p,ox,oy,k=1}=g;
   let d=((g.now%360)+540)%360-180;if(Math.abs(d)<6)d=0;
   // 카카오 지도는 확대 단계가 정해져 있어 가장 가까운 단계로 맞춤
@@ -2990,7 +3004,7 @@ function turnMap(view,map){
   const a=turn(p0.x-ox,p0.y-oy,-g.deg),b=turn(p.x-ox,p.y-oy,-d),real=2**(level-next);
   const center=shift(a.x-b.x/real,a.y-b.y/real);
   g=null;deg=d;pinTapAt=Date.now();paint();
-  if(next!==level)map.setLevel(next);map.setCenter(center);
+  if(next!==level){hold();map.setLevel(next)}map.setCenter(center);
   if(!deg)size(false);lock();
  };
  view.addEventListener('touchend',end,{capture:true,passive:true});
@@ -3542,7 +3556,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/245;
+const PAGE=/*PAGE*/246;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

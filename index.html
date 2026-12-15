@@ -749,6 +749,11 @@ body .tmode button[aria-pressed=true]{background:var(--tomato);border-color:var(
 .form .range.named{grid-template-columns:2.4em 1fr auto 1fr}
 .range em{font-style:normal;font-size:13px;color:var(--sub)}
 body .tfill{min-height:0;padding:7px;font-size:13px;border-style:dashed}
+#map{position:relative;overflow:hidden;touch-action:none}
+.turnbox{position:absolute;inset:0}.mapin{width:100%;height:100%}
+#map.turned .mark,#map.turned .me{rotate:var(--unrot)}
+#north{position:absolute;right:13px;top:56px;z-index:30;width:34px;height:34px;padding:0;border-radius:50%;display:grid;place-items:center;box-shadow:0 1px 6px #0004}
+#north[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -2917,6 +2922,88 @@ function planCard(p){
 // 방문 순서: 이어지는 번호 세 개 이상은 '3~6'처럼 줄임
 const orderText=a=>{const out=[];for(let i=0;i<a.length;){let j=i;while(a[j+1]===a[j]+1)j++;if(j-i>1)out.push(a[i]+'~'+a[j]);else out.push(...a.slice(i,j+1));i=j+1}return out.join('·')};
 // 계획 날짜(정하지 않았으면 오늘)와 '12/16(수)' 꼴 이름
+// 두 손가락 회전. 카카오 지도에는 회전이 없어서 지도 화면을 통째로 돌림.
+// 북쪽이 위일 때 한 손가락 끌기는 카카오에 그대로 맡기고, 돌아가 있을 때만 끌기를 여기서 처리
+let pinching=false,turner=null;
+function turnable(view){
+ const inner=el('div',{className:'mapin'});view.append(el('div',{className:'turnbox'},inner));return inner;
+}
+function turnMap(view,map){
+ const spin=view.querySelector('.turnbox'),btn=el('button',{type:'button',id:'north',hidden:true});
+ btn.setAttribute('aria-label','북쪽을 위로 맞추기');
+ btn.innerHTML='<svg width="20" height="20" viewBox="0 0 20 20"><path d="M10 1l4 9H6z" fill="#d32f1e"/><path d="M10 19l-4-9h8z" fill="#b9b9b9"/></svg>';
+ view.parentNode.append(btn);
+ let deg=0,big=false,g=null,one=null;
+ const turn=(x,y,d)=>{const r=d*Math.PI/180,c=Math.cos(r),n=Math.sin(r);return{x:x*c-y*n,y:x*n+y*c}};
+ const paint=(d=deg,x=0,y=0,k=1)=>{
+  spin.style.transform=d||x||y||k!==1?`translate(${x}px,${y}px) rotate(${d}deg) scale(${k})`:'';
+  view.style.setProperty('--unrot',-d+'deg');view.classList.toggle('turned',!!d);
+  btn.hidden=!d;btn.firstChild.style.rotate=d+'deg';
+ };
+ // 돌려도 모서리가 비지 않게, 돌아가 있는 동안은 지도를 대각선 길이의 정사각형으로 키움
+ const size=on=>{
+  const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;
+  const c=map.getCenter(),D=Math.ceil(Math.hypot(w,h));big=on;
+  Object.assign(spin.style,on?{inset:'auto',left:(w-D)/2+'px',top:(h-D)/2+'px',width:D+'px',height:D+'px'}:{inset:'',left:'',top:'',width:'',height:''});
+  map.relayout();map.setCenter(c);
+ };
+ const lock=()=>{const free=!deg&&!g;map.setDraggable(free);map.setZoomable(free)};
+ // 지금 보는 곳에서 지도 위 거리(x,y 픽셀)만큼 떨어진 좌표
+ const shift=(x,y)=>{const pr=map.getProjection(),c=pr.containerPointFromCoords(map.getCenter());return pr.coordsFromContainerPoint(new kakao.maps.Point(c.x+x,c.y+y))};
+ const fingers=e=>[...e.touches].filter(t=>view.contains(t.target));
+ const pair=(a,b)=>({x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,a:Math.atan2(b.clientY-a.clientY,b.clientX-a.clientX)*180/Math.PI,d:Math.hypot(b.clientX-a.clientX,b.clientY-a.clientY)||1});
+ view.addEventListener('touchstart',e=>{
+  if(e.target.closest('.tag'))return;
+  const f=fingers(e);
+  if(f.length===1){pinching=false;one=deg?{x:f[0].clientX,y:f[0].clientY,on:false}:null;return}
+  if(g)return;
+  const r=view.getBoundingClientRect();
+  g={p0:pair(f[0],f[1]),ox:r.left+r.width/2,oy:r.top+r.height/2,deg,now:deg,off:null};
+  g.p=g.p0;one=null;pinching=true;lock();if(!big)size(true);
+ },{capture:true,passive:true});
+ view.addEventListener('touchmove',e=>{
+  const f=fingers(e);
+  if(g&&f.length>1){
+   e.preventDefault();e.stopPropagation();
+   const p=g.p=pair(f[0],f[1]),da=((p.a-g.p0.a)%360+540)%360-180;
+   // 확대하다가 실수로 돌아가지 않게 10도 넘게 비틀어야 회전 시작
+   if(g.off===null&&Math.abs(da)>10)g.off=Math.sign(da)*10;
+   g.now=g.deg+(g.off===null?0:da-g.off);g.k=p.d/g.p0.d;
+   const o=turn(g.ox-g.p0.x,g.oy-g.p0.y,g.now-g.deg);
+   paint(g.now,p.x-g.ox+o.x*g.k,p.y-g.oy+o.y*g.k,g.k);
+  }else if(one&&f.length===1){
+   const x=f[0].clientX,y=f[0].clientY;
+   if(!one.on&&Math.hypot(x-one.x,y-one.y)<6)return;
+   e.preventDefault();
+   const m=turn(x-one.x,y-one.y,-deg);map.setCenter(shift(-m.x,-m.y));
+   one={x,y,on:true};
+  }
+ },{capture:true,passive:false});
+ const end=e=>{
+  if(one?.on)pinTapAt=Date.now();
+  if(!fingers(e).length)one=null;
+  if(!g||fingers(e).length>1)return;
+  const {p0,p,ox,oy,k=1}=g;
+  let d=((g.now%360)+540)%360-180;if(Math.abs(d)<6)d=0;
+  // 카카오 지도는 확대 단계가 정해져 있어 가장 가까운 단계로 맞춤
+  const z=Math.log2(k),level=map.getLevel(),next=Math.min(14,Math.max(1,level-Math.sign(z)*Math.ceil(Math.max(0,Math.abs(z)-.3))));
+  const a=turn(p0.x-ox,p0.y-oy,-g.deg),b=turn(p.x-ox,p.y-oy,-d),real=2**(level-next);
+  const center=shift(a.x-b.x/real,a.y-b.y/real);
+  g=null;deg=d;pinTapAt=Date.now();paint();
+  if(next!==level)map.setLevel(next);map.setCenter(center);
+  if(!deg)size(false);lock();
+ };
+ view.addEventListener('touchend',end,{capture:true,passive:true});
+ view.addEventListener('touchcancel',end,{capture:true,passive:true});
+ const north=()=>{if(!deg)return;deg=0;paint();size(false);lock()};
+ btn.onclick=e=>{e.stopPropagation();north()};
+ // 가게 전체가 보이게 다시 맞출 때는 북쪽부터 되돌리고, 말풍선 때문에 지도를 옮길 때는 돌아간 만큼 방향을 바꿈
+ const bounds=map.setBounds.bind(map),pan=map.panBy.bind(map);
+ map.setBounds=(...a)=>{north();bounds(...a)};
+ map.panBy=(x,y)=>{const m=turn(x,y,-deg);pan(Math.round(m.x),Math.round(m.y))};
+ return {fit(){if(big)size(true);else map.relayout()}};
+}
+
 // 끌기·확대는 카카오 지도에 그대로 맡겨 어디서든 똑같이 부드럽게 하고, 동그라미를 톡 누른 것만 따로 챙김
 let pinTapAt=0;
 const afterPin=()=>Date.now()-pinTapAt<700;
@@ -2937,7 +3024,7 @@ function tapThrough(content){
  content.addEventListener('touchend',e=>{
   if(inTag(e)){e.stopPropagation();pinTapAt=Date.now();return}
   if(e.cancelable)e.preventDefault();
-  if(moved||e.touches.length)return;
+  if(moved||pinching||e.touches.length)return;
   pinTapAt=Date.now();e.target.click();
  },{passive:false});
 }
@@ -3445,7 +3532,7 @@ if(groups().includes(last.group))group=last.group;
 if(last.q)setQuery(last.q);
 solo=last.solo||null;draw();
 view(last.tab||'mapView');
-if(window.ResizeObserver)new ResizeObserver(()=>{map?.relayout();countStacks()}).observe($('map'));
+if(window.ResizeObserver)new ResizeObserver(()=>{if(turner)turner.fit();else map?.relayout();countStacks()}).observe($('map'));
 $('kw').value=last.kw||'';
 scrollTo(0,last.y||0);
 trailOn=true;
@@ -3455,7 +3542,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/244;
+const PAGE=/*PAGE*/245;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;
@@ -3946,7 +4033,8 @@ for(const e of ['click','input','scroll','touchend'])addEventListener(e,saveSoon
 addEventListener('pagehide',saveUI);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveUI()});
 document.head.append(el('script',{src:`https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KEY}&libraries=services&autoload=false`,onerror:()=>{loaded();fail()},onload:()=>kakao.maps.load(async()=>{
- map=new kakao.maps.Map($('map'),{center:new kakao.maps.LatLng(37.5440,127.0560),level:6,disableDoubleClickZoom:true});
+ map=new kakao.maps.Map(turnable($('map')),{center:new kakao.maps.LatLng(37.5440,127.0560),level:6,disableDoubleClickZoom:true});
+ turner=turnMap($('map'),map);
  trackMe(map,null);
  finder=new kakao.maps.services.Places();
  geocoder=new kakao.maps.services.Geocoder();

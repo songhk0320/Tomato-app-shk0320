@@ -869,6 +869,7 @@ const groupFields=(id,list)=>({group:list[0]||undefined,also:list.length>1||data
 const groupsNow=id=>id in gdraft?gdraft[id]:groupsOf(id);
 const changedGroups=id=>[...gdraft[id]].sort().join('\n')!==groupsOf(id).sort().join('\n');
 const dirtyGroups=()=>Object.keys(gdraft).some(changedGroups);
+function backToPick(){gmode='pick';gname=group;draw()}
 function leaveGroups(){gdraft={};gundo=[];gq='';gmode=null;gname='';draw()}
 async function cancelGroups(){if(dirtyGroups()&&!await ask('바꾼 내용을 버릴까요?','버리기','계속 수정'))return;leaveGroups()}
 function undoGroup(){
@@ -1895,7 +1896,7 @@ function onBack(){
  const editor=document.querySelector('.editor');if(editor){editor.close();return true}
  if(isFull()&&!document.querySelector('.viewer')){fullMap(false);return true}
  const open=[...document.querySelectorAll('.viewer')].pop();
- if(!open){if(gmode&&!$('listView').hidden){if(gmode==='pick')undoGroup();else leaveGroups();return true}
+ if(!open){if(gmode&&!$('listView').hidden){if(gmode==='pick')undoGroup();else if(dirtyGroups())backToPick();else leaveGroups();return true}
   if(tabNow()==='recView'){
    if(recState.sub==='log'&&recState.form){closeForm();return true}
    if(recState.sub==='plan'&&recState.open){recState.open=null;renderRec();window.saveUI?.();return true}
@@ -2056,7 +2057,9 @@ function drawGroups(){
  $('mapGroups').replaceChildren(groups().length?withPen(top):top);
  const box=$('listGroups'),chips=groupChips(!!solo);
  const plus=el('button',{type:'button',className:'add-group',onclick:()=>{gmode='new';gname='';draw(false);box.querySelector('input').focus()}},'＋ 그룹');
- if(!gmode)chips.append(plus);
+ if(gmode!=='new')chips.append(plus);
+ // 편집 중에 새 그룹을 열었다가 다른 그룹을 눌러도 체크해 둔 것은 남김
+ if(gmode==='new'&&dirtyGroups())[...chips.children].forEach((b,i)=>{const g=groups()[i-1];b.onclick=()=>{if(g)group=g;backToPick()}});
  // 편집 중에는 그룹 이름을 눌러 고칠 그룹을 바꿈
  if(gmode==='pick'){
   [...chips.children].forEach((b,i)=>{
@@ -2079,7 +2082,7 @@ function drawGroups(){
  });
  const nameInput=done=>{const i=el('input',{value:gname,placeholder:'그룹 이름 (예: 서울숲)',oninput:()=>gname=i.value,onkeydown:e=>{if(e.key==='Enter')done()}});i.setAttribute('aria-label','그룹 이름');return field(i)};
  if(gmode==='new'){
-  box.append(el('div',{className:'form'},nameInput(saveGroupName),el('div',{className:'acts'},btn('만들기',saveGroupName),btn('취소',leaveGroups))));
+  box.append(el('div',{className:'form'},nameInput(saveGroupName),el('div',{className:'acts'},btn('만들기',saveGroupName),btn('취소',()=>dirtyGroups()?backToPick():leaveGroups()))));
  }else if(gmode==='pick'){
   const del=btn('그룹 삭제',()=>deleteGroup());del.className='del';
   const rows=ALL.map(p=>{
@@ -3455,7 +3458,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/247;
+const PAGE=/*PAGE*/248;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

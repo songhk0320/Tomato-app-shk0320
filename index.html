@@ -231,9 +231,13 @@ body{word-break:keep-all;overflow-wrap:anywhere}
 .badges .lo[hidden]{display:none}
 .mark .pname{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:1px;white-space:nowrap;pointer-events:none;font-size:9px;line-height:1.2;color:var(--ink);text-shadow:-1px 0 #fff,1px 0 #fff,0 -1px #fff,0 1px #fff,0 0 3px #fff}
 .mark .tag{z-index:3}
-body #plain{position:absolute;left:10px;top:10px;z-index:30;display:flex;align-items:center;gap:5px;width:auto;margin:0;padding:5px 10px 5px 8px;font-size:12px;font-weight:700;line-height:18px;background:#fff;border:1px solid var(--line);border-radius:999px;box-shadow:0 1px 4px #0003;color:var(--ink)}
+body #plain{position:absolute;left:10px;top:10px;z-index:30;display:flex;align-items:center;gap:5px;width:auto;margin:0;padding:5px 7px 5px 8px;font-size:12px;font-weight:700;line-height:18px;background:#fff;border:1px solid var(--line);border-radius:999px;box-shadow:0 1px 4px #0003;color:var(--ink)}
+body .ghint{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:8px}
+body .ghint p.addr{margin:0;min-width:0}
+body .ghint button.del{flex:none;width:auto;min-height:0;margin:0;padding:3px 10px;font-size:12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--tomato);white-space:nowrap}
+.dbox button.gdel{display:block;width:auto;min-height:0;margin:8px 0 14px auto;padding:4px 12px;font-size:13px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--tomato)}
 #plain input{width:15px;height:15px;margin:0;accent-color:var(--tomato)}
-#plain b{display:inline-block;min-width:2em}#plain b.on{color:#1e8e4e}#plain b.off{color:#d32f1e}
+#plain b{display:inline-block}#plain b.on{color:#1e8e4e}#plain b.off{color:#d32f1e}
 #legend [data-f]:disabled{opacity:.35}
 #full{position:absolute;right:10px;top:10px;z-index:30;width:40px;height:40px;padding:0;font-size:22px;line-height:1;box-shadow:0 1px 6px #0004}
 .mapbox.full{position:fixed;inset:0;z-index:50;background:var(--bg)}
@@ -879,6 +883,7 @@ function renameGroup(old){
   if(!name||name===old)return done();
   if(groups().includes(name)){say('같은 이름의 그룹이 있어요.');return}
   data._groups=groups().map(g=>g===old?name:g);
+  data._gcut=[...new Set([...(data._gcut||[]),old])].filter(g=>g!==name);
   const swap=a=>a.map(g=>g===old?name:g);
   for(const p of everyShop()){const d=data[p.id];if(!d)continue;if(d.group===old)d.group=name;if(d.also)d.also=swap(d.also)}
   for(const id in gdraft)gdraft[id]=swap(gdraft[id]);
@@ -887,7 +892,8 @@ function renameGroup(old){
   persist();done();draw();
  };
  i.onkeydown=e=>{if(e.key==='Enter')ok()};
- box.append(el('div',{className:'dbox'},el('p',{},'그룹 이름 바꾸기'),field(i),el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:done}),el('button',{type:'button',className:'ok',textContent:'저장',onclick:ok}))));
+ box.append(el('div',{className:'dbox'},el('p',{},'그룹 이름 바꾸기'),field(i),
+   el('button',{type:'button',className:'gdel',textContent:'그룹 삭제',onclick:async()=>{if(await deleteGroup(old))done()}}),el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:done}),el('button',{type:'button',className:'ok',textContent:'저장',onclick:ok}))));
  box.cancel=done;box.onclick=e=>{if(e.target===box)done()};document.body.append(box);
 }
 const groups=()=>data._groups||[];
@@ -974,6 +980,24 @@ function mergeShared(keep=true,from=SHARED,force=false){
   const to=mine(id)?id:alias[id]||everyShop().find(p=>norm(nameOf(p))===name)?.id;
   if(to&&canon(data[to]?.memo)===base.memo){data[to]={...data[to]};delete data[to].memo}
   delete base.memo;
+ }
+ // 올린 쪽에서 지웠거나 이름을 바꾼 그룹: 받아 간 가게에서 빼고, 비면 그룹도 지움. 직접 등록한 가게가 남아 있으면 그룹은 둠
+ // _gdone: 이미 반영한 이름. 받는 사람이 같은 이름을 다시 만들어도 또 지우지 않음
+ if(!owner&&S.gcut){
+  const done=new Set(data._gdone||[]),theirs=new Set([...S.added.map(a=>a.id),...Object.keys(S.shops)].map(id=>alias[id]||id));
+  for(const g of S.gcut){
+   if(done.has(g))continue;
+   for(const id of theirs)if(inG(id,g))data[id]={...data[id],...groupFields(id,groupsOf(id).filter(x=>x!==g))};
+   if(!everyShop().some(p=>!gone.has(p.id)&&inG(p.id,g))&&data._groups)data._groups=data._groups.filter(x=>x!==g);
+   done.add(g);
+  }
+  data._gdone=[...done].filter(g=>S.gcut.includes(g));
+ }
+ // 그룹 순서: 올린 쪽 순서가 바뀌었을 때만 따라감(받는 사람이 직접 옮긴 것은 그때까지 유지)
+ if(!owner&&S.groups&&data._gorder!==JSON.stringify(S.groups)){
+  const have=data._groups||[];
+  if(have.length)data._groups=[...S.groups.filter(g=>have.includes(g)),...have.filter(g=>!S.groups.includes(g))];
+  data._gorder=JSON.stringify(S.groups);
  }
  data._sync=sync;data._seen=[...seen];
  if(own)data._from=Math.max(PAGE,data._from||0);
@@ -1114,11 +1138,11 @@ function paintFilter(){for(const b of $('legend').querySelectorAll('[data-f]')){
  b.setAttribute('aria-pressed',picked[groupOf(b.dataset.f)]===b.dataset.f);
  b.disabled=plain&&groupOf(b.dataset.f)==='time';
 }}
-// 체크 안 함 = ON(초록), 체크 = OFF(빨강)
-function paintPlain(){const [c,t]=$('plain').children;c.checked=plain;const b=t.querySelector('b');b.textContent=plain?'OFF':'ON';b.className=plain?'off':'on'}
+// 체크 = ON(초록), 체크 안 함 = OFF(빨강)
+function paintPlain(){const [c,t]=$('plain').children;c.checked=!plain;const b=t.querySelector('b');b.textContent=plain?'OFF':'ON';b.className=plain?'off':'on'}
 paintPlain();paintFilter();
 $('plain').firstElementChild.onchange=e=>{
- plain=e.target.checked;try{localStorage.setItem('tomato-plain',plain?'1':'')}catch(x){}
+ plain=!e.target.checked;try{localStorage.setItem('tomato-plain',plain?'1':'')}catch(x){}
  paintPlain();
  // 상태 표시를 끄면 영업중·휴무종료로 골라 보던 것도 풂
  if(plain)picked.time='';paintFilter();closeTags();drawPins();
@@ -1943,11 +1967,16 @@ function finishGroup(){
  for(const id in gdraft)if(changedGroups(id))save(id,groupFields(id,gdraft[id]));
  leaveGroups();
 }
-async function deleteGroup(){
- if(!await ask(`'${group}' 그룹을 삭제할까요? 가게는 남아요.`,'삭제'))return;
- data._groups=groups().filter(g=>g!==group);
- for(const p of everyShop())if(inG(p.id,group))data[p.id]={...data[p.id],...groupFields(p.id,groupsOf(p.id).filter(g=>g!==group))};
- persist();pickGroup('');
+async function deleteGroup(name=group){
+ if(!await ask(`'${name}' 그룹을 삭제할까요? 가게는 남아요.`,'삭제'))return false;
+ data._groups=groups().filter(g=>g!==name);
+ data._gcut=[...new Set([...(data._gcut||[]),name])];
+ for(const p of everyShop())if(inG(p.id,name))data[p.id]={...data[p.id],...groupFields(p.id,groupsOf(p.id).filter(g=>g!==name))};
+ const cut=a=>a.filter(g=>g!==name);
+ for(const id in gdraft)gdraft[id]=cut(gdraft[id]);
+ for(const u of gundo)for(const x of u.batch||[u])if(x.value)x.value=cut(x.value);
+ persist();if(group===name)pickGroup('');else draw();
+ return true;
 }
 function groupChips(one){
  const chip=(name,label)=>{const b=el('button',{type:'button',onclick:()=>pickGroup(name)},label);b.setAttribute('aria-pressed',!one&&group===name);return b};
@@ -2052,7 +2081,7 @@ function drawGroups(){
  if(gmode==='new'){
   box.append(el('div',{className:'form'},nameInput(saveGroupName),el('div',{className:'acts'},btn('만들기',saveGroupName),btn('취소',leaveGroups))));
  }else if(gmode==='pick'){
-  const del=btn('그룹 삭제',deleteGroup);del.className='del';
+  const del=btn('그룹 삭제',()=>deleteGroup());del.className='del';
   const rows=ALL.map(p=>{
    const now=groupsNow(p.id),c=el('input',{type:'checkbox',checked:now.includes(group),onchange:()=>{
     gundo.push({id:p.id,had:p.id in gdraft,value:gdraft[p.id]});const rest=groupsNow(p.id).filter(g=>g!==group);gdraft[p.id]=c.checked?[...rest,group]:rest;
@@ -2083,10 +2112,9 @@ function drawGroups(){
   const done=btn('완료',finishGroup);done.className='ok';
   const add=btn('＋ 새 가게 추가',()=>{view('addView');addGroup=group});add.className='gadd';
   box.append(el('div',{className:'gtop'},add),el('div',{className:'form gfind'},field(search),first),
-   el('p',{className:'addr'},`'${group}'에 담을 가게를 체크하고 완료를 눌러 주세요.`),
+   el('div',{className:'ghint'},el('p',{className:'addr'},'담을 가게를 체크하고 완료를 눌러 주세요.'),del),
    el('div',{className:'picks gallbox'},allRow),
    el('div',{className:'picks'},...list),
-   el('div',{className:'card-end'},del),
    el('div',{className:'gbar'},btn('취소',cancelGroups),done));
  }
 }
@@ -3427,7 +3455,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/242;
+const PAGE=/*PAGE*/243;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;
@@ -3481,7 +3509,9 @@ async function offerVersion(){
  if(kind===null)return;
  // 확인하는 사이에 다른 창이 열렸으면 다음 기회에
  if(document.querySelector('.dlg')){asked=false;return}
- const {ok,skip,shop}=await askUpdate(kind);
+ const news=kind==='app'?null:newsBox(await latestShared());
+ if(document.querySelector('.dlg')){asked=false;return}
+ const {ok,skip,shop}=await askUpdate(kind,news);
  if(!ok){if(skip)snooze();return}
  applyShops=shop;backedUp=false;
  if(ready)return applyNow();
@@ -3524,11 +3554,11 @@ async function getShops(all,progress){
  await Promise.race([Promise.all(list.map(p=>locate(p).catch(()=>{}).then(()=>{n++;step()}))),new Promise(r=>setTimeout(r,40000))]);
  draw();drawPins();markUpdated();
 }
-function askPick(list){
+function askPick(list,news=null){
  return new Promise(res=>{
   const boxes=list.map(o=>{const c=el('input',{type:'checkbox',checked:o.on,disabled:!!o.off});return [o.key,c,el('label',{className:'pick'+(o.off?' off':'')},c,el('span',{},o.label))]});
   const done=ok=>{box.remove();res(ok?Object.fromEntries(boxes.map(([k,c])=>[k,c.checked&&!c.disabled])):null)},box=el('div',{className:'dlg'});
-  box.append(el('div',{className:'dbox'},el('p',{},'무엇을 받을까요?'),...boxes.map(b=>b[2]),
+  box.append(el('div',{className:'dbox'},el('p',{},'무엇을 받을까요?'),...boxes.map(b=>b[2]),...(news?[news]:[]),
    el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:()=>done(false)}),el('button',{type:'button',className:'ok',textContent:'받기',onclick:()=>done(true)}))));
   box.cancel=()=>done(false);box.onclick=e=>{if(e.target===box)done(false)};document.body.append(box);
  });
@@ -3542,10 +3572,11 @@ async function checkNow(){
    hasRec=await fetch(SOURCE+RECFILE+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok,()=>false)}
   catch(e){return await say('인터넷 연결을 확인해 주세요.')}
   const fresh=!!data._wiped||!ALL.length,newer=(info.app||v)>PAGE&&!!window.Android?.applyUpdate,newShop=info.shop>Math.max(PAGE,data._from||0);
+  const news=newShop&&!fresh?newsBox(await latestShared()):null;
   const pick=await askPick([
    {key:'app',label:newer?'앱 업데이트':'앱 업데이트 (최신이에요)',on:newer,off:!newer},
    {key:'shop',label:newShop?'가게 정보 (새 소식)':'가게 정보',on:true},
-   {key:'rec',label:hasRec?'기록 정보 (비밀번호 필요)':'기록 정보 (올린 게 없어요)',on:false,off:!hasRec}]);
+   {key:'rec',label:hasRec?'기록 정보 (비밀번호 필요)':'기록 정보 (올린 게 없어요)',on:false,off:!hasRec}],news);
   if(!pick||!(pick.app||pick.shop||pick.rec))return;
   const before=new Set(ALL.map(p=>p.id));
   if(pick.shop){
@@ -3578,10 +3609,13 @@ function buildShared(prev){
  for(const id of ids)if(data[id]?.memo?.trim())memo[id]=data[id].memo;
  const alive=new Set([...added.map(a=>a.id),...BASE.map(p=>p.id).filter(id=>!gone.has(id))]);
  const removed=[...new Set([...(prev?.removed||[]),...gone,...(data._gone||[])])].filter(id=>!alive.has(id)).sort();
- return {added,shops,old:prev?.old||{},memo,removed};
+ const mine=groups(),gcut=[...new Set([...(prev?.gcut||[]),...(prev?.groups||[]),...Object.values(prev?.shops||{}).flatMap(o=>[o.group,...(o.also||[])]),...(data._gcut||[]),...PAST_GROUPS])].filter(g=>g&&!mine.includes(g)).sort();
+ return {added,shops,old:prev?.old||{},memo,removed,groups:[...mine],gcut};
 }
+// 그룹 목록을 함께 올리기 전에 지우거나 이름을 바꾼 그룹
+const PAST_GROUPS=['고속터미널','대전'];
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==''&&v[k]!=null).map(k=>[k,stable(v[k])])):v;
-const sameShared=(a,b)=>JSON.stringify(stable({a:a?.added,s:a?.shops,m:a?.memo,r:a?.removed||[]}))===JSON.stringify(stable({a:b?.added,s:b?.shops,m:b?.memo,r:b?.removed||[]}));
+const sameShared=(a,b)=>JSON.stringify(stable({a:a?.added,s:a?.shops,m:a?.memo,r:a?.removed||[],g:a?.groups,c:a?.gcut}))===JSON.stringify(stable({a:b?.added,s:b?.shops,m:b?.memo,r:b?.removed||[],g:b?.groups,c:b?.gcut}));
 function askSecret(msg,hint,ok='저장'){
  return new Promise(res=>{
   const i=el('input',{type:'password',placeholder:hint});i.setAttribute('aria-label',hint);
@@ -3707,13 +3741,55 @@ function shareChanges(prev,next){
   if(norm(prev.memo?.[id])!==norm(next.memo[id]))what.push('메모');
   if(what.length)changed.push(`${name(id)} : ${what.join(', ')}`);
  }
- return [['새 가게',added.map(id=>name(id)+(next.memo[id]?' (메모 포함)':''))],['수정',changed],['삭제',removed.map(name)]].filter(g=>g[1].length);
+ const cut=(next.gcut||[]).filter(g=>!(prev.gcut||[]).includes(g)).map(g=>`'${g}' 삭제`);
+ const order=JSON.stringify(prev.groups||null)!==JSON.stringify(next.groups||null)?['목록·순서 반영']:[];
+ return [['새 가게',added.map(id=>name(id)+(next.memo[id]?' (메모 포함)':''))],['수정',changed],['삭제',removed.map(name)],['그룹',[...cut,...order]]].filter(g=>g[1].length);
+}
+const changeList=(title,items)=>[el('b',{},title==='그룹'?title:`${title} ${items.length}곳`),el('ul',{},...items.map(t=>el('li',{},t)))];
+// 받기 전에: 내 앱에서 실제로 무엇이 달라지는지 미리 합쳐 보고 비교
+function incoming(S){
+ const real=data;let next;
+ try{data=structuredClone(real);mergeShared(false,S,true);next=data}finally{data=real}
+ const F={name:'이름',type:'종류',menu:'메뉴',menuDate:'메뉴 날짜',info:'매장 정보',group:'그룹',also:'그룹',memo:'메모'};
+ const all=[...BASE,...(next._added||[])],name=id=>next[id]?.name||real[id]?.name||S.shops[id]?.name||all.find(p=>p.id===id)?.q||'이름을 모르는 가게';
+ const had=new Set([...BASE.map(p=>p.id),...(real._added||[]).map(p=>p.id)]),out=new Set(real._removed||[]);
+ const added=(next._added||[]).filter(a=>!had.has(a.id)).map(a=>name(a.id));
+ const removed=(next._removed||[]).filter(id=>!out.has(id)).map(name);
+ const back=[...out].filter(id=>!(next._removed||[]).includes(id)).map(name);
+ const changed=[];
+ for(const id of had){
+  if(out.has(id)||(next._removed||[]).includes(id))continue;
+  let what=Object.keys(F).filter(f=>canon(real[id]?.[f]??'')!==canon(next[id]?.[f]??'')&&!(blank(real[id]?.[f])&&blank(next[id]?.[f])));
+  if(what.includes('menu'))what=what.filter(f=>f!=='menuDate');
+  what=[...new Set(what.map(f=>F[f]))];
+  if(what.length)changed.push(`${name(id)} : ${what.join(', ')}`);
+ }
+ const a=real._groups||[],b=next._groups||[],kept=a.filter(g=>b.includes(g));
+ const group=[...b.filter(g=>!a.includes(g)).map(g=>`'${g}' 추가`),...a.filter(g=>!b.includes(g)).map(g=>`'${g}' 삭제`),
+  ...(kept.join('\n')!==b.filter(g=>a.includes(g)).join('\n')?['순서 변경']:[])];
+ return [['새 가게',[...added,...back]],['수정',changed],['삭제',removed],['그룹',group]].filter(g=>g[1].length);
+}
+// 올라가 있는 최신 가게 정보를 읽어 옴. 못 읽으면 null
+async function latestShared(){
+ const read=async()=>{
+  const page=await (await fetch(SOURCE+'index.html?t='+Date.now(),{cache:'no-store'})).text();
+  const A='/*SHARED*'+'/',i=page.indexOf(A),j=page.indexOf('/*ENDSHARED*'+'/');
+  return i<0||j<0?null:JSON.parse(page.slice(i+A.length,j));
+ };
+ try{return await Promise.race([read(),new Promise(r=>setTimeout(()=>r(null),6000))])}catch(e){return null}
+}
+function newsBox(S){
+ if(!S)return null;
+ const groups=incoming(S),box=el('div',{className:'chg'});
+ if(!groups.length)box.append(el('p',{className:'rnone'},'내 앱에서 달라지는 가게는 없어요'));
+ for(const [title,items] of groups)box.append(...changeList(title,items));
+ return box;
 }
 function askChanges(groups,hasRec){
  return new Promise(res=>{
   const done=v=>{box.remove();res(v)},box=el('div',{className:'dlg'});
   const list=el('div',{className:'chg'});
-  for(const [title,items] of groups)list.append(el('b',{},`${title} ${items.length}곳`),el('ul',{},...items.map(t=>el('li',{},t))));
+  for(const [title,items] of groups)list.append(...changeList(title,items));
   const rec=el('input',{type:'checkbox',disabled:!hasRec});
   const go=el('button',{type:'button',className:'ok',textContent:'올리기',disabled:!groups.length,onclick:()=>done({rec:rec.checked})});
   rec.onchange=()=>go.disabled=!groups.length&&!rec.checked;
@@ -3814,13 +3890,14 @@ function newsKind(info){
  return info.shop>PAGE?null:'';
 }
 const NEWS={app:'앱이 새로워졌어요.\n업데이트할까요?',shop:'새 가게 정보가 있어요.\n받을까요?',both:'앱과 가게 정보가 새로워졌어요.\n업데이트할까요?','':'새 버전이 있어요. 업데이트할까요?'};
-function askUpdate(kind=''){
+function askUpdate(kind='',news=null){
  return new Promise(res=>{
   document.activeElement?.blur();
   const skip=el('input',{type:'checkbox'});
   const noShop=el('input',{type:'checkbox'});
   const done=ok=>{box.remove();res({ok,skip:skip.checked,shop:kind!=='app'&&!noShop.checked})},box=el('div',{className:'dlg'});
   const card=el('div',{className:'dbox'},el('p',{},NEWS[kind]),
+   ...(news?[news]:[]),
    ...(kind==='both'||!kind?[el('label',{className:'pick'},noShop,el('span',{},'가게 정보 안 받기'))]:[]),
    el('label',{className:'skipday'},skip,el('span',{},'오늘 하루 알리지 않기')),
    el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:()=>done(false)}),el('button',{type:'button',className:'ok',textContent:kind==='shop'?'받기':'업데이트',onclick:()=>done(true)})));
@@ -3835,7 +3912,7 @@ async function offerUpdate(){
  if(!ids.length){mergeShared();return}
  if(snoozed())return;
  offering=true;
- const {ok,skip,shop}=await askUpdate();
+ const {ok,skip,shop}=await askUpdate('',newsBox(SHARED));
  offering=false;
  if(!ok){if(skip)snooze();return}
  if(!shop){data._from=PAGE;persist();return}

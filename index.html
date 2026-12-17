@@ -2061,7 +2061,7 @@ function onBack(){
   }
   if(goBack())return true;
   if(!window.Android?.exit)return false;
-  ask('앱을 종료할까요?','종료').then(v=>{if(v)Android.exit()});return true}
+  ask('앱을 종료할까요?','종료').then(v=>{if(v)bgmStop(()=>Android.exit())});return true}
  if(open.id==='gallery')gallery=null;
  open.remove();return true;
 }
@@ -3685,7 +3685,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/285;
+const PAGE=/*PAGE*/286;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4138,7 +4138,7 @@ async function wipeAll(){
  try{localStorage.clear();localStorage.setItem(STORE,JSON.stringify(data))}catch(e){}
  try{await photoTx(t=>t.clear())}catch(e){}
  await say('초기화했어요. 앱을 다시 켜 주세요.');
- window.Android?.exit?.();
+ bgmStop(()=>window.Android?.exit?.());
 }
 $('wipe').onclick=wipeAll;
 
@@ -4402,9 +4402,20 @@ async function bgmLoad(){
  if(bgmAudio)return bgmAudio;
  const a=new Audio(url);a.preload='auto';a.loop=true;a.volume=bgmVol;bgmAudio=a;return a;
 }
+// 소리를 갑자기 끊거나 켜면 '찍' 소리가 나서 짧게 줄였다가/키워서 처리
+let bgmFade=null;
+function bgmRamp(a,from,to,ms,done){
+ clearInterval(bgmFade);const t0=Date.now();
+ bgmFade=setInterval(()=>{const k=Math.min(1,(Date.now()-t0)/ms);try{a.volume=Math.max(0,Math.min(1,from+(to-from)*k))}catch(e){}
+  if(k>=1){clearInterval(bgmFade);bgmFade=null;done&&done()}},20);
+}
+function bgmStop(cb){
+ const a=bgmAudio;if(!a||a.paused){cb&&cb();return}
+ bgmRamp(a,a.volume,0,180,()=>{a.pause();a.volume=bgmVol;cb&&cb()});
+}
 function bgmPlay(){
  if(bgmOff||document.hidden)return Promise.resolve();
- const go=a=>a.play().then(()=>{bgmOk=true},()=>{bgmOk=false});
+ const go=a=>{a.volume=0;return a.play().then(()=>{bgmOk=true;bgmRamp(a,0,bgmVol,300)},()=>{bgmOk=false;a.volume=bgmVol})};
  // 미리 불러 둔 게 있으면 터치한 바로 그 순간에 재생 (중간에 기다리지 않음)
  if(bgmAudio)return go(bgmAudio);
  return bgmLoad().then(go,()=>{bgmOk=false});
@@ -4435,7 +4446,7 @@ $('bgm').onclick=()=>{
  box.cancel=done;box.onclick=e=>{if(e.target===box)done()};document.body.append(box);
 };
 addEventListener('pointerup',e=>{if(!$('splash')&&!bgmOk&&!bgmOff&&!e.target.closest?.('#bgm'))bgmPlay()},true);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)bgmAudio?.pause();else if(!bgmOff&&!$('splash'))bgmPlay()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInterval(bgmFade);bgmAudio?.pause()}else if(!bgmOff&&!$('splash'))bgmPlay()});
 bgmPaint();
 // 재생은 터치 뒤에 하되, 미리 불러만 두어 터치하면 바로 나오게 함
 if(!bgmOff)bgmWarm().then(()=>bgmLoad());
@@ -4460,7 +4471,7 @@ function showSplash(){
 showSplash();
 $('upd').onclick=checkNow;
 $('upl').onclick=upload;
-$('quit').onclick=async()=>{if(await ask('앱을 종료할까요?','종료')){saveUI();window.Android?.exit?.()}};
+$('quit').onclick=async()=>{if(await ask('앱을 종료할까요?','종료')){saveUI();bgmStop(()=>window.Android?.exit?.())}};
 // 지금 합치면 이 사람에게 보이는 내용이 달라지는지 미리 해 봄
 function newsIds(){
  if(!SHARED)return [];

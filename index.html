@@ -3685,7 +3685,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/283;
+const PAGE=/*PAGE*/284;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4434,7 +4434,7 @@ $('bgm').onclick=()=>{
   el('div',{className:'dbtns'},el('button',{type:'button',className:'ok',textContent:'닫기',onclick:done}))));
  box.cancel=done;box.onclick=e=>{if(e.target===box)done()};document.body.append(box);
 };
-addEventListener('pointerdown',e=>{if(!$('splash')&&!bgmOk&&!bgmOff&&!e.target.closest?.('#bgm'))bgmPlay()},true);
+addEventListener('pointerup',e=>{if(!$('splash')&&!bgmOk&&!bgmOff&&!e.target.closest?.('#bgm'))bgmPlay()},true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)bgmAudio?.pause();else if(!bgmOff&&!$('splash'))bgmPlay()});
 bgmPaint();
 // 재생은 터치 뒤에 하되, 미리 불러만 두어 터치하면 바로 나오게 함
@@ -4452,7 +4452,8 @@ function showSplash(){
  const boat=el('div',{className:'spboat'},el('div',{className:'spboatin'},el('span',{className:'sptom',innerHTML:TOMATO(FACE)}),el('span',{className:'sphull',innerHTML:HULL})));
  stage.append(el('em',{className:'spcloud c1'},'☁️'),el('em',{className:'spcloud c2'},'☁️'),el('i',{className:'spsea back'}),boat,el('i',{className:'spsea front'}));
  sp.append(stage,title,el('div',{className:'sphint'},'화면을 ',el('b',{className:'sptok'},'톡'),' 터치해 주세요'));
- sp.onpointerdown=()=>closeSplash();
+ // 폰은 손가락을 뗄 때(pointerup)부터 '사용자 터치'로 쳐 줘서, 소리는 뗄 때 시작해야 함
+ sp.onpointerup=()=>closeSplash();
  // 안내 문구가 뜨기 전에는 터치해도 넘어가지 않음
  clearTimeout(window.__spReady);window.__spReady=setTimeout(()=>sp.classList.add('ready'),2500);
 }

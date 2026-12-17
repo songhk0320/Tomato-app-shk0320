@@ -1080,7 +1080,9 @@ function nearest(f){
 }
 async function removeShop(p){
  if(!await ask(`'${nameOf(p)||'이름을 모르는 가게'}'를 목록에서 삭제할까요?`,'삭제'))return;
- data._removed=[...(data._removed||[]),p.id];persist();draw();
+ data._removed=[...(data._removed||[]),p.id];
+ data._ldel=[...new Set([...(data._ldel||[]),p.id])]; // 직접 지운 가게만 상대에게 전함
+ persist();draw();
 }
 // 알림·확인창: 화면 한가운데, 앱 색감
 function ask(msg,ok='확인',cancel='취소'){
@@ -2393,7 +2395,7 @@ function drawTrash(){
  // 처음부터 들어 있던 가게는 지운 표시만 남겨 목록에서 숨김
  const gone=everyShop().filter(p=>(data._removed||[]).includes(p.id)&&!(data._purged||[]).includes(p.id));
  $('trashTitle').hidden=!gone.length;
- $('trash').replaceChildren(...gone.map(p=>el('li',{},el('h2',{},nameOf(p)||'이름을 모르는 가게'),Object.assign(el('button',{type:'button',className:'x',textContent:'✕',onclick:()=>purgeShop(p)}),{ariaLabel:'완전히 삭제'}),el('div',{className:'acts'},el('button',{type:'button',onclick:()=>{data._removed=data._removed.filter(i=>i!==p.id);persist();draw();drawResults()}},'되살리기')))));
+ $('trash').replaceChildren(...gone.map(p=>el('li',{},el('h2',{},nameOf(p)||'이름을 모르는 가게'),Object.assign(el('button',{type:'button',className:'x',textContent:'✕',onclick:()=>purgeShop(p)}),{ariaLabel:'완전히 삭제'}),el('div',{className:'acts'},el('button',{type:'button',onclick:()=>{data._removed=data._removed.filter(i=>i!==p.id);data._ldel=(data._ldel||[]).filter(i=>i!==p.id);persist();draw();drawResults()}},'되살리기')))));
 }
 // 지도 앱의 공유 글에서 이름(첫 줄)과 주소를 뽑음. 링크는 열지 않음
 function parseShare(t){
@@ -3606,7 +3608,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/267;
+const PAGE=/*PAGE*/268;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4068,7 +4070,7 @@ $('wipe').onclick=wipeAll;
 const LIVETOKEN='tomato-live-token',LIVEPW='tomato-live-pw',LIVEFILE='live.enc.json';
 const lget=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
 const liveTok=()=>lget(LIVETOKEN)||lget(TOKEN),livePw=()=>lget(LIVEPW),liveOn=()=>!!(liveTok()&&livePw());
-const LKEY={p:'_plans',l:'_logs'},LSHOP=['name','type','menu','menuDate','info','group','also'],liveNew=[];
+const LKEY={p:'_plans',l:'_logs'},LSHOP=['name','type','menu','menuDate','info','group','also'],liveNew=[];let liveXN=0;
 // 후기 목록의 사진 연결은 폰마다 다르므로 뺌. 계획·기록의 폴더도 폰마다 따로
 const liveClean=v=>{if(Array.isArray(v))return v.map(x=>{if(x&&typeof x==='object'){const {photos,...r}=x;return r}return x});if(v&&typeof v==='object'){const {folder,...r}=v;return r}return v};
 const liveHash=v=>JSON.stringify(stable(liveClean(v)));
@@ -4081,6 +4083,16 @@ function liveItems(){
   const d={};for(const f of LSHOP)if(data[a.id]?.[f]!=null)d[f]=data[a.id][f];
   m.set('a:'+a.id,{s:a,d});
  }
+ // 처음부터 있던 가게의 메뉴·정보(영업시간·휴무 포함)·그룹 수정. 값이 있는 가게만
+ for(const b of BASE){
+  if(gone.has(b.id))continue;
+  const d={};for(const f of LSHOP)if(data[b.id]?.[f]!=null)d[f]=data[b.id][f];
+  if(Object.keys(d).length)m.set('i:'+b.id,d);
+ }
+ // 그룹 목록(이름·순서)
+ if((data._groups||[]).length)m.set('g:list',data._groups);
+ // 사용자가 직접 지운 가게
+ for(const id of data._ldel||[])if((data._removed||[]).includes(id))m.set('x:'+id,1);
  for(const id of Object.keys(data)){
   if(id.startsWith('_')||!everyShop().some(p=>p.id===id))continue;
   if(data[id]?.memo?.trim())m.set('m:'+id,data[id].memo);
@@ -4088,7 +4100,7 @@ function liveItems(){
  }
  return m;
 }
-const liveEditing=()=>!!(document.querySelector('.dlg,.picker,.editor,.rform,.viewer')||recState.form||rv||document.activeElement?.matches?.('input,textarea'));
+const liveEditing=()=>!!(document.querySelector('.dlg,.picker,.editor,.rform,.viewer')||recState.form||rv||editShop||infoForm||document.activeElement?.matches?.('input,textarea'));
 async function liveGet(tok,pw){
  const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${LIVEFILE}?ref=main&t=${Date.now()}`,{cache:'no-store',headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'}});
  if(r.status===404)return {sha:null,doc:{items:{}}};
@@ -4106,6 +4118,22 @@ async function livePut(tok,pw,sha,doc){
 // 받은 항목을 내 폰에 넣음. 이미 있는 계획·기록은 그 자리에서 바꿔서, 열어 둔 화면이 끊기지 않게 함
 function liveApply(key,r){
  const c=key[0],id=key.slice(2);
+if(c==='x'){
+  if(r.del){for(const k of ['_removed','_ldel'])if((data[k]||[]).includes(id))data[k]=data[k].filter(i=>i!==id);return true}
+  if(!everyShop().some(p=>p.id===id)||++liveXN>5)return false;
+  if(!(data._removed||[]).includes(id))data._removed=[...(data._removed||[]),id];
+  data._ldel=[...new Set([...(data._ldel||[]),id])];return true;
+ }
+ if(c==='g'){
+  if(!Array.isArray(r.v)||!r.v.length)return false;
+  data._groups=[...r.v];return true;
+ }
+ if(c==='i'){
+  const d=r.v||{};if(!BASE.some(b=>b.id===id))return false;
+  const x={...data[id]};for(const f of LSHOP){if(d[f]==null)delete x[f];else x[f]=d[f]}data[id]=x;
+  for(const g of [].concat(d.group||[],d.also||[]))if(g&&!(data._groups||[]).includes(g))data._groups=[...(data._groups||[]),g];
+  return true;
+ }
  if(c==='a'){
   const have=(data._added||[]).some(x=>x.id===id);
   if(r.del){if(have&&!(data._removed||[]).includes(id))data._removed=[...(data._removed||[]),id];return true}
@@ -4157,7 +4185,7 @@ async function liveSync(){
    let push=false,pulled=false;
    const keys=new Set([...local.keys(),...Object.keys(items),...Object.keys(L.h)]);
    // 안전장치: 가게(a:)는 지움을 주고받지 않음. 한 번에 4개 넘게 지워지는 건 사고로 보고 막음
-   let dels=0;for(const key of keys){const has=local.has(key),r0=items[key];if((!has&&key in L.h)||(r0?.del&&has))dels++}
+   liveXN=0;let dels=0;for(const key of keys){const has=local.has(key),r0=items[key];if((!has&&key in L.h)||(r0?.del&&has))dels++}
    const brake=dels>3;
    for(const key of keys){
     const has=local.has(key),lv=local.get(key),known=key in L.h;
@@ -4165,7 +4193,9 @@ async function liveSync(){
     if(brake&&((!has&&known)||(items[key]?.del&&has)))continue;
     const lh=has?liveHash(lv):null,mine=known?L.h[key]!==lh:has,r=items[key];
     const newer=r&&r.t>(L.t[key]||0);
-    if(!mine||(!known&&r)){
+    // 처음 맞출 때 가게 정보·그룹은 앱 주인 폰(GitHub 키가 있는 폰)이 기준
+    const ownerWins=!known&&has&&r&&(key[0]==='i'||key[0]==='g')&&!!lget(TOKEN);
+    if(!ownerWins&&(!mine||(!known&&r))){
      // 내가 안 고쳤거나, 처음 맞추는 항목이면 상대 것을 따름
      if(newer&&!edit&&liveApply(key,r)){pulled=true;if(r.del)delete L.h[key];else L.h[key]=liveHash(r.v);L.t[key]=r.t}
      else if(newer&&edit)liveDirty=true;

@@ -800,6 +800,10 @@ body .dlg{z-index:130}
 .dlg.busy .ubar{height:8px;border-radius:99px;background:#f3d9d3;overflow:hidden;margin:14px 4px 4px}
 .dlg.busy .ubar i{display:block;height:100%;width:0;border-radius:99px;background:var(--tomato);transition:width .9s linear}
 .dlg.busy .upct{display:block;margin-top:6px;font-size:12px;color:var(--sub);text-align:center}
+body :is(#rec,.editor) .ptrow{display:flex;align-items:center;gap:6px;min-width:0}
+body :is(#rec,.editor) .ptrow .ptitle{font-size:16px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body :is(#rec,.editor) .ptrow .tpen{flex:none;width:28px;height:28px;min-height:0;padding:0;border:0;background:none;box-shadow:none;display:grid;place-items:center;color:var(--sub)}
+body :is(#rec,.editor) .ptrow .tpen svg{width:16px;height:16px}
 </style>
 </head>
 <body>
@@ -2821,9 +2825,9 @@ const dateInput=(value,onchange)=>{
 };
 // 앱 화면에 맞춘 고르기 창. 검색하고 눌러서 고름. multi 면 여러 개를 골라 한 번에 담음
 // 가게 이름을 직접 적는 작은 창 (이름 없이는 담기 안 됨)
-function askName(title,pre=''){
+function askName(title,pre='',ph='가게 이름'){
  return new Promise(res=>{
-  const input=el('input',{value:pre,placeholder:'가게 이름',enterKeyHint:'done'});input.setAttribute('aria-label','가게 이름');
+  const input=el('input',{value:pre,placeholder:ph,enterKeyHint:'done'});input.setAttribute('aria-label',ph);
   const box=el('div',{className:'dlg'}),done=v=>{box.remove();res(v)};
   const ok=()=>{const v=input.value.trim();if(!v){input.focus();return}done(v)};
   input.onkeydown=e=>{if(e.key==='Enter')ok()};
@@ -2998,7 +3002,7 @@ function stopEditor(p,s){
  const paint=()=>{total.textContent=money(sum(s.items));persist()};
  const draw1=()=>{
   const memo=el('textarea',{rows:4,value:s.memo||'',placeholder:'웨이팅, 꼭 살 것 등',oninput:()=>{s.memo=memo.value;persist()}});memo.setAttribute('aria-label',name+' 메모');
-  body.replaceChildren(el('b',{className:'elabel'},'메모'),memo,el('b',{className:'elabel'},'먹을 것'),el('div',{className:'visit'},...itemRows(s.items,s.shop,draw1,paint)));
+  body.replaceChildren(el('b',{className:'elabel'},'먹을 것'),el('div',{className:'visit'},...itemRows(s.items,s.shop,draw1,paint)),el('b',{className:'elabel'},'메모'),memo);
   paint();
  };
  box.close=()=>{box.remove();s.items=s.items.filter(x=>x.n.trim()||amount(x.p));persist();renderRec()};
@@ -3026,7 +3030,9 @@ function planCard(p){
  if(!open){card.append(head,el('div',{className:'rfoot'},planDel()));return card}
  const change=()=>{persist();renderRec()};
  // 펼친 계획의 머리: 제목은 눌러서 바로 고치고, 날짜는 달력 버튼, 폴더는 작은 글씨
- const title=el('input',{className:'ptitle',value:p.title,placeholder:'계획 이름',enterKeyHint:'done',oninput:()=>{p.title=title.value.trim();persist()},onkeydown:e=>{if(e.key==='Enter')title.blur()}});title.setAttribute('aria-label','계획 이름');
+ // 제목은 글자로만 보이고, 옆 연필을 눌러 뜨는 창에서만 고침
+ const tpen=el('button',{type:'button',className:'tpen',innerHTML:PEN,onclick:async()=>{const n=await askName('계획 이름을 적어 주세요.',p.title||'','계획 이름');if(n&&n!==p.title){p.title=n;change()}}});tpen.setAttribute('aria-label','계획 이름 고치기');
+ const title=el('div',{className:'ptrow'},el('b',{className:'ptitle'},p.title||'이름 없는 계획'),tpen);
  const meta=el('div',{className:'pmeta'},el('span',{},`${dayLabel(p.date)} · ${p.stops.length}곳`));
  if(folders().length){
   const fd=el('button',{type:'button',className:'rs pfold',textContent:'📁 '+(p.folder||'폴더 없음'),onclick:()=>pickFolder(f=>{p.folder=f;change()})});
@@ -3608,7 +3614,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/268;
+const PAGE=/*PAGE*/269;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

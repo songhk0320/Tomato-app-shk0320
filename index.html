@@ -3174,8 +3174,6 @@ function routeLayer(m,box,p,tap,only=false){
    }
   }
   line?.setMap(null);line=null;
-  const path=p.stops.map(s=>at(s.shop)).filter(Boolean);
-  if(path.length>1)line=new kakao.maps.Polyline({map:m,path,strokeWeight:1,strokeColor:'#4a5550',strokeOpacity:.7});
  };
  const fit=()=>{
   const mine=p.stops.map(s=>s.shop).filter(id=>found[id]);
@@ -3637,7 +3635,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/276;
+const PAGE=/*PAGE*/277;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

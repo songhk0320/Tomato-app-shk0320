@@ -788,6 +788,15 @@ body .rcard.log p.lmemo::before{content:'📝 전체 메모  ';font-weight:700;c
 body .gdelrow{justify-content:flex-end;margin:-2px 0 8px}
 body .paddrow{display:flex;gap:8px;margin:0 0 8px}
 body .picker .paddrow .padd{flex:1;width:auto;margin:0}
+.grid .cell,.grid .thumb{position:relative}
+.grid .picked .thumb{outline:3px solid var(--tomato);outline-offset:-3px}
+.grid .picked img{opacity:.55}
+.grid .ck{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);color:#fff;font-size:15px;font-weight:800;line-height:20px;text-align:center;pointer-events:none}
+.grid .picked .ck{background:var(--tomato)}
+.viewer .acts.wrap{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.viewer .acts .dangerbtn:not(:disabled){background:var(--tomato);color:#fff;border-color:var(--tomato)}
+.viewer .acts .dangerbtn:disabled{opacity:.55}
+body .dlg{z-index:130}
 </style>
 </head>
 <body>
@@ -1913,16 +1922,42 @@ function coverButton(id){
  return b;
 }
 // 가게의 사진 모음 창
-let gallery=null;
+let gallery=null,galSel=null;
+async function dropPhotos(ids){
+ await photoTx(s=>{for(const i of ids)s.delete(i)});
+ photos=photos.filter(x=>!ids.includes(x.id));
+ if(rv?.photos)rv.photos=rv.photos.filter(x=>!ids.includes(x.id));
+ draw(false);
+}
 function renderGallery(){
  let box=$('gallery');
- if(!gallery){box?.remove();return}
+ if(!gallery){box?.remove();galSel=null;return}
  if(!box){box=el('div',{id:'gallery',className:'viewer',onclick:e=>{if(e.target===box){gallery=null;renderGallery()}}});document.body.append(box)}
  const id=gallery,mine=photosOf(id),shop=ALL.find(p=>p.id===id),pick=filePick(f=>addPhotos(id,f));
- box.replaceChildren(el('div',{className:'panel'},
-  el('b',{},`${(shop&&nameOf(shop))||'가게'} · 사진 ${mine.length}`),
-  mine.length?thumbs(mine,showPhoto):el('p',{className:'addr'},'아직 사진이 없어요'),pick,
-  el('div',{className:'acts'},btn('➕ 사진 추가',()=>pick.click()),btn('닫기',()=>{gallery=null;renderGallery()}))));
+ if(galSel)galSel=new Set([...galSel].filter(i=>mine.some(x=>x.id===i)));
+ const title=el('b',{},`${(shop&&nameOf(shop))||'가게'} · 사진 ${mine.length}`);
+ let body,acts;
+ if(!galSel){
+  body=mine.length?thumbs(mine,showPhoto):el('p',{className:'addr'},'아직 사진이 없어요');
+  acts=el('div',{className:'acts'},btn('➕ 사진 추가',()=>pick.click()),...(mine.length?[btn('🗑 삭제',()=>{galSel=new Set();renderGallery()})]:[]),btn('닫기',()=>{gallery=null;renderGallery()}));
+ }else{
+  const g=thumbs(mine,p=>{galSel.has(p.id)?galSel.delete(p.id):galSel.add(p.id);renderGallery()});
+  [...g.children].forEach((c,i)=>{const on=galSel.has(mine[i].id);c.classList.toggle('picked',on);c.append(el('span',{className:'ck'},on?'✓':''))});
+  body=g;
+  const n=galSel.size,all=n===mine.length;
+  const del=btn(n?`선택 삭제 (${n})`:'사진을 눌러 고르세요',async()=>{
+   if(!n||!await ask(`사진 ${n}장을 삭제할까요?`,'삭제'))return;
+   await dropPhotos([...galSel]);galSel=null;renderGallery();
+  });del.className='dangerbtn';del.disabled=!n;
+  acts=el('div',{className:'acts wrap'},
+   btn(all?'선택 해제':'전체 선택',()=>{galSel=all?new Set():new Set(mine.map(x=>x.id));renderGallery()}),
+   btn('전체 삭제',async()=>{
+    if(!await ask(`이 가게의 사진 ${mine.length}장을 모두 삭제할까요?`,'모두 삭제'))return;
+    await dropPhotos(mine.map(x=>x.id));galSel=null;renderGallery();
+   }),del,btn('취소',()=>{galSel=null;renderGallery()}));
+  title.textContent+=' · 삭제할 사진 고르기';
+ }
+ box.replaceChildren(el('div',{className:'panel'},title,body,pick,acts));
 }
 // 뒤로 가기 버튼으로 사진 창 닫기
 // 지도 전체화면. 뒤로가기로도 닫힘
@@ -3550,7 +3585,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/255;
+const PAGE=/*PAGE*/256;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

@@ -785,6 +785,7 @@ body .log .lshop .sname{font-size:15px;font-weight:800;color:var(--ink)}
 body .rcard.log p.vmemo,body .rcard.log p.lmemo{margin:3px 0 4px;padding:5px 9px;border-radius:8px;background:#fff6df;border:1px dashed #e3c27a;font-size:12px;line-height:1.5;color:#6b5420;white-space:pre-wrap}
 body .rcard.log p.vmemo::before{content:'📝 메모  ';font-weight:700;color:#b57900}
 body .rcard.log p.lmemo::before{content:'📝 전체 메모  ';font-weight:700;color:#b57900}
+body .gdelrow{justify-content:flex-end;margin:-2px 0 8px}
 </style>
 </head>
 <body>
@@ -2155,8 +2156,8 @@ function drawGroups(){
   search.addEventListener('input',paintAll);for(const r of rows)r.addEventListener('change',paintAll);paintAll();
   const done=btn('완료',finishGroup);done.className='ok';
   const add=btn('＋ 새 가게 추가',()=>{view('addView');addGroup=group});add.className='gadd';
-  box.append(el('div',{className:'gtop'},add),el('div',{className:'form gfind'},field(search),first),
-   el('div',{className:'ghint'},el('p',{className:'addr'},'담을 가게를 체크하고 완료를 눌러 주세요.'),del),
+  box.append(el('div',{className:'ghint gdelrow'},del),el('div',{className:'gtop'},add),el('div',{className:'form gfind'},field(search),first),
+   el('div',{className:'ghint'},el('p',{className:'addr'},'담을 가게를 체크하고 완료를 눌러 주세요.')),
    el('div',{className:'picks gallbox'},allRow),
    el('div',{className:'picks'},...list),
    el('div',{className:'gbar'},btn('취소',cancelGroups),done));
@@ -3535,7 +3536,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/253;
+const PAGE=/*PAGE*/254;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

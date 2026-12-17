@@ -2759,7 +2759,18 @@ function jumpToHit(input){
  input.blur();
  // 키보드의 검색 버튼: 가게 탭에서 결과를 모두 접힌 채로 보여 줌
  if(!menuq||!shown().length)return;
- if(tabNow()==='mapView'){mark();view('listView')}
+ // 지도 탭: 가게 탭으로 넘어가지 않고 그 자리로 지도를 옮겨 말풍선을 띄움
+ if(tabNow()==='mapView'){
+  const hit=shown().filter(p=>found[p.id]);
+  if(!hit.length){say(map?'지도에서 위치를 못 찾은 가게예요.':'지도에 연결된 뒤에 눌러 주세요.');return}
+  const first=hit.find(p=>norm(nameOf(p)).includes(menuq))||hit[0];
+  if(hit.length===1||!map){showOnMap(first.id);return}
+  if(hit.some(p=>!passes(p))){picked.kind=picked.time='';paintFilter()}
+  const bd=new kakao.maps.LatLngBounds();hit.forEach(p=>bd.extend(new kakao.maps.LatLng(found[p.id].y,found[p.id].x)));
+  map.setBounds(bd,58,48,40,32);
+  setTimeout(()=>pins.find(o=>o.shopId===first.id)?.show(),250);
+  return;
+ }
  solo=null;gmode=null;draw(false);scrollTo(0,0);
 }
 for(const i of [$('menuq'),$('listq')]){
@@ -3620,7 +3631,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/270;
+const PAGE=/*PAGE*/271;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

@@ -376,6 +376,8 @@ body .stop .sname,body .lhead .sname{flex:1;min-width:0;border:0;background:none
 body :is(#rec,.editor) button.rs{flex:none;min-height:0;padding:3px 9px;font-size:12px;line-height:18px;border-radius:999px;color:var(--sub)}
 :is(#rec,.editor) button.rs:disabled{opacity:.3}
 .rfoot{display:flex;justify-content:flex-end;gap:6px}
+.rfoot.pfoot{justify-content:space-between}
+body :is(#rec,.editor) .rfoot.pfoot button.rs.pfold{margin-left:0}
 .rsum{display:flex;background:#fff3d6;border:1px solid #e8c372;border-radius:12px;padding:10px 0;margin-bottom:10px}
 .rsum>div{flex:1;text-align:center}.rsum>div+div{border-left:1px solid #e8c372}.rsum b{display:block;font-size:18px}
 .rmonth{display:flex;justify-content:space-between;margin:14px 4px 6px;font-size:13px;color:var(--sub)}
@@ -3044,7 +3046,11 @@ function planCard(p){
  head.setAttribute('aria-expanded',open);
  const card=el('div',{className:'rcard'});
  const planDel=()=>small2('삭제',async()=>{if(!await ask(`'${p.title||'빵투어'}' 계획을 삭제할까요?`,'삭제'))return;data._plans=plans().filter(x=>x!==p);persist();renderRec()});
- if(!open){card.append(head,el('div',{className:'rfoot'},planDel()));return card}
+ if(!open){
+  // 접어도 폴더 버튼이 보이게 (먹은 기록과 같은 모양). 누르면 폴더를 옮김
+  const pill=folders().length?small2(p.folder?'📁 '+p.folder:'📁 폴더',()=>pickFolder(f=>{p.folder=f;persist();renderRec()}),'폴더 옮기기'):null;
+  if(pill)pill.classList.add('pfold');
+  card.append(head,el('div',{className:'rfoot pfoot'},...(pill?[pill]:[]),planDel()));return card}
  const change=()=>{persist();renderRec()};
  // 펼친 계획의 머리: 제목은 눌러서 바로 고치고, 날짜는 달력 버튼, 폴더는 작은 글씨
  // 제목은 글자로만 보이고, 옆 연필을 눌러 뜨는 창에서만 고침
@@ -3631,7 +3637,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/272;
+const PAGE=/*PAGE*/273;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

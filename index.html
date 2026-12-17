@@ -226,7 +226,11 @@ h1.logo{position:relative;padding-right:44px}
 
 .bgmrow{display:flex;align-items:center;gap:10px;margin:14px 0 12px}
 .bgmrow span{font-size:20px}.bgmrow b{min-width:44px;text-align:right;font-size:15px;color:#4a2b23}
-.bgmvol{flex:1;min-width:0;accent-color:var(--tomato,#e8503a);height:32px}
+.bgmvol{flex:1;min-width:0;height:32px;padding:0;border:0;background:none;-webkit-appearance:none;appearance:none;--p:50%}
+.bgmvol::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(to right,#e8503a var(--p),#eadad5 var(--p))}
+.bgmvol::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-8px;border-radius:50%;background:#fff;border:2.5px solid #e8503a;box-shadow:0 1px 4px #0003}
+.bgmvol::-moz-range-track{height:8px;border-radius:4px;background:linear-gradient(to right,#e8503a var(--p),#eadad5 var(--p))}
+.bgmvol::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:2.5px solid #e8503a}
 .bgmmute{width:100%;margin-bottom:12px;min-height:46px;border-radius:14px;border:1.5px solid #f0c9c0;background:#fff;font-size:16px;font-weight:700;color:#4a2b23}
 .bgmmute.on{background:#fde8e4;color:#d9412c;border-color:#e8a79b}
 #bgm{position:absolute;right:0;top:50%;transform:translateY(-50%);width:38px;height:38px;min-height:0;padding:0;border-radius:50%;border:1.5px solid #f0c9c0;background:#fff;font-size:19px;line-height:1;letter-spacing:0;font-family:sans-serif;box-shadow:0 1px 4px #0002}
@@ -3677,7 +3681,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/278;
+const PAGE=/*PAGE*/279;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4409,10 +4413,11 @@ $('bgm').onclick=()=>{
  const box=el('div',{className:'dlg'}),done=()=>box.remove();
  const pct=el('b',{className:'bgmpct'},Math.round(bgmVol*100)+'%');
  const vol=el('input',{type:'range',min:0,max:100,step:1,value:Math.round(bgmVol*100),className:'bgmvol',oninput:()=>{
-  bgmVol=vol.value/100;pct.textContent=vol.value+'%';if(bgmAudio)bgmAudio.volume=bgmVol;
+  vol.style.setProperty('--p',vol.value+'%');bgmVol=vol.value/100;pct.textContent=vol.value+'%';if(bgmAudio)bgmAudio.volume=bgmVol;
   try{localStorage.setItem('tomato-bgm-vol',bgmVol)}catch(e){}
   if(bgmOff&&bgmVol>0){mute.click()}
  }});
+ vol.style.setProperty('--p',vol.value+'%');
  const paintMute=()=>{mute.textContent=bgmOff?'🔇 음소거 해제':'🔇 음소거';mute.classList.toggle('on',bgmOff)};
  const mute=el('button',{type:'button',className:'bgmmute',onclick:async()=>{await bgmMute(!bgmOff);paintMute()}});
  paintMute();

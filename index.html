@@ -3685,7 +3685,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/282;
+const PAGE=/*PAGE*/283;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4402,9 +4402,12 @@ async function bgmLoad(){
  if(bgmAudio)return bgmAudio;
  const a=new Audio(url);a.preload='auto';a.loop=true;a.volume=bgmVol;bgmAudio=a;return a;
 }
-async function bgmPlay(){
- if(bgmOff||document.hidden)return;
- try{const a=await bgmLoad();await a.play();bgmOk=true}catch(e){bgmOk=false}
+function bgmPlay(){
+ if(bgmOff||document.hidden)return Promise.resolve();
+ const go=a=>a.play().then(()=>{bgmOk=true},()=>{bgmOk=false});
+ // 미리 불러 둔 게 있으면 터치한 바로 그 순간에 재생 (중간에 기다리지 않음)
+ if(bgmAudio)return go(bgmAudio);
+ return bgmLoad().then(go,()=>{bgmOk=false});
 }
 function bgmPaint(){$('bgm').classList.toggle('off',bgmOff);$('bgm').setAttribute('aria-pressed',String(!bgmOff))}
 try{const v=parseFloat(localStorage.getItem('tomato-bgm-vol'));if(v>=0&&v<=1)bgmVol=v}catch(e){}

@@ -685,7 +685,7 @@ body .bkrow .bkdel{min-height:0;margin:0;padding:10px 12px;border:0;background:n
 .dbox .bkempty{margin:6px 4px 12px;color:var(--sub);font-size:14px}
 .bkfile{display:flex;justify-content:center;gap:14px;margin:0 0 12px}
 body .bkfile button{min-height:0;margin:0;padding:6px 2px;border:0;background:none;color:var(--sub);font-size:13px;text-decoration:underline}
-#updAt{float:right;margin-top:3px;font-size:12px;font-weight:400;color:var(--sub)}
+#updAt,#liveAt{float:right;margin-top:3px;font-size:12px;font-weight:400;color:var(--sub)}
 .dlg.busy .dbox{padding-bottom:6px}
 .spin{width:30px;height:30px;margin:0 auto 12px;border:3px solid var(--line);border-top-color:var(--tomato);border-radius:50%;animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -846,7 +846,7 @@ body .dlg{z-index:130}
 <div class="acts"><button type="button" id="upl">GitHub에 올리기</button></div></div>
 <div class="backup"><h2>🤝 실시간 공유<small id="liveAt"></small></h2>
 <p class="addr">둘이 빵투어 계획, 먹은 기록, 가게 후기 메모를 같이 보고 고쳐요.</p>
-<div class="acts"><button type="button" id="live">실시간 공유 켜기</button></div></div>
+<div class="acts"><button type="button" id="live">실시간 공유 켜기</button><button type="button" id="liveNow" hidden>🔄 동기화</button></div></div>
 <div class="lastrow"><button type="button" id="quit">앱 나가기</button><button type="button" id="wipe">앱 초기화</button></div>
 </section>
 </main>
@@ -3603,7 +3603,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/260;
+const PAGE=/*PAGE*/261;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4136,6 +4136,7 @@ const persist2=()=>{try{localStorage.setItem(STORE,JSON.stringify(data))}catch(e
 function liveSoon(){if(!liveOn())return;clearTimeout(liveTimer);liveTimer=setTimeout(liveSync,3000)}
 function liveStatus(msg){
  const b=$('live');if(!b)return;
+ $('liveNow').hidden=!liveOn();
  if(!liveOn()){b.textContent='실시간 공유 켜기';$('liveAt').textContent='';return}
  b.textContent='실시간 공유 끄기';
  const at=Number(lget('tomato-live-at')),d=new Date(at),two=n=>String(n).padStart(2,'0');
@@ -4161,6 +4162,17 @@ async function liveSetup(){
  await say('실시간 공유를 켰어요.\n고치면 몇 초 뒤 상대 폰에 보여요.');
 }
 $('live').onclick=liveSetup;
+$('liveNow').onclick=async()=>{
+ const b=$('liveNow');if(b.disabled)return;
+ b.disabled=true;b.textContent='동기화 중…';
+ // 열어 둔 입력창 때문에 못 받던 것도 이번엔 닫고 맞추도록, 진행 중이면 끝나기를 기다림
+ for(let i=0;i<40&&liveBusy;i++)await new Promise(r=>setTimeout(r,250));
+ liveSha=null;await liveSync();
+ b.disabled=false;b.textContent='🔄 동기화';
+ const t=$('liveAt').textContent;
+ if(/켜짐/.test(t))say('동기화했어요.');
+ else say(t||'동기화하지 못했어요.');
+};
 liveStatus();
 setInterval(()=>{if(!document.hidden)liveSync()},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveSync()});

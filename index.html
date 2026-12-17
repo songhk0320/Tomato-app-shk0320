@@ -1048,6 +1048,21 @@ function mergeShared(keep=true,from=SHARED,force=false){
   if(have.length)data._groups=[...S.groups.filter(g=>have.includes(g)),...have.filter(g=>!S.groups.includes(g))];
   data._gorder=JSON.stringify(S.groups);
  }
+ if(!owner&&own&&(data._forced||0)<FORCE){
+  for(const [id,s] of Object.entries(S.shops)){
+   const to=alias[id]||id;
+   if(gone.has(to)||!mine(to))continue;
+   const base=sync[id]||(sync[id]={}),x={...data[to]};
+   for(const f of ['name','type','menu','menuDate','info','group','also']){
+    if(s[f]==null)delete x[f];else x[f]=s[f];
+    base[f]=s[f]==null?undefined:canon(s[f]);
+    if((f==='group'||f==='also')&&s[f]!=null)for(const g of [].concat(s[f]))if(g&&!(data._groups||[]).includes(g))data._groups=[...(data._groups||[]),g];
+   }
+   if(blank(S.memo?.[id])){delete x.memo;delete base.memo}else{x.memo=S.memo[id];base.memo=canon(S.memo[id])}
+   data[to]=x;
+  }
+  data._forced=FORCE;
+ }
  data._sync=sync;data._seen=[...seen];
  if(own)data._from=Math.max(PAGE,data._from||0);
  if(keep&&JSON.stringify(data)!==before)persist();
@@ -3585,9 +3600,11 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/258;
+const PAGE=/*PAGE*/259;
+// 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
+const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
-let asked=false,ready=false,wanted=null,applyShops=true;
+let asked=false,ready=false,wanted=null,applyShops=true,quiet=false;
 var wiped=false;
 // ── 마지막 업데이트 시각, 다 받을 때까지 떠 있는 팝업 ──
 const UPDATED='tomato-updated',LOADING='tomato-loading',APPONLY='tomato-app-only';
@@ -3612,7 +3629,7 @@ const loaded=()=>{loading?.close();loading=null};
 let recheckDone=null,applying=false;
 function latest(){
  if(!window.Android?.checkNow)return Promise.resolve();
- const w=busy('최신 버전을 받는 중이에요…');
+ const w=quiet?{close(){}}:busy('최신 버전을 받는 중이에요…');
  return new Promise(res=>{
   const done=()=>{clearTimeout(timer);recheckDone=null;w.close();res()};
   // 인터넷이 느리거나 끊기면 이미 받아 둔 것으로 진행
@@ -3625,7 +3642,7 @@ async function applyNow(shops=applyShops){
  await latest();
  if(!backedUp)await autoBackup();
  try{
-  if(shops){localStorage.setItem(OKAY,'1');localStorage.setItem(LOADING,'1');localStorage.removeItem(APPONLY)}
+  if(shops){localStorage.setItem(OKAY,'1');if(!quiet)localStorage.setItem(LOADING,'1');localStorage.removeItem(APPONLY)}
   else localStorage.setItem(APPONLY,'1');
  }catch(e){}
  markUpdated();
@@ -3633,10 +3650,20 @@ async function applyNow(shops=applyShops){
  applying=false;
 }
 async function offerVersion(){
- if(asked||!window.Android?.applyUpdate||snoozed()||document.querySelector('.dlg')||document.activeElement.matches('input,textarea'))return;
+ if(asked||!window.Android?.applyUpdate||document.querySelector('.dlg')||document.activeElement.matches('input,textarea'))return;
  asked=true;
- const kind=newsKind(await versionInfo());
+ const info=await versionInfo(),kind=newsKind(info);
  if(kind===null)return;
+ // 올린 쪽이 '강제'로 표시한 버전: 묻지도 팝업도 없이 받아서 적용하고 다시 시작
+ if(info?.force>PAGE){
+  quiet=true;applyShops=true;backedUp=false;
+  if(ready)return applyNow();
+  const kick=()=>window.Android?.checkNow?.();kick();
+  const iv=setInterval(()=>{if(!wanted){clearInterval(iv);return}kick()},10000);
+  wanted=setTimeout(()=>{wanted=null;clearInterval(iv);asked=false;quiet=false},180000);
+  return;
+ }
+ if(snoozed())return;
  // 확인하는 사이에 다른 창이 열렸으면 다음 기회에
  if(document.querySelector('.dlg')){asked=false;return}
  const news=kind==='app'?null:newsBox(await latestShared());

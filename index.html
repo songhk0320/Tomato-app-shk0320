@@ -786,6 +786,8 @@ body .rcard.log p.vmemo,body .rcard.log p.lmemo{margin:3px 0 4px;padding:5px 9px
 body .rcard.log p.vmemo::before{content:'📝 메모  ';font-weight:700;color:#b57900}
 body .rcard.log p.lmemo::before{content:'📝 전체 메모  ';font-weight:700;color:#b57900}
 body .gdelrow{justify-content:flex-end;margin:-2px 0 8px}
+body .paddrow{display:flex;gap:8px;margin:0 0 8px}
+body .picker .paddrow .padd{flex:1;width:auto;margin:0}
 </style>
 </head>
 <body>
@@ -2760,14 +2762,26 @@ const dateInput=(value,onchange)=>{
  b.append(t);b.insertAdjacentHTML('beforeend',CAL);b.setAttribute('aria-label','날짜 고르기');return b;
 };
 // 앱 화면에 맞춘 고르기 창. 검색하고 눌러서 고름. multi 면 여러 개를 골라 한 번에 담음
-function openPicker({title,hint,items,chips=[],multi,done,add}){
+// 가게 이름을 직접 적는 작은 창 (이름 없이는 담기 안 됨)
+function askName(title,pre=''){
+ return new Promise(res=>{
+  const input=el('input',{value:pre,placeholder:'가게 이름',enterKeyHint:'done'});input.setAttribute('aria-label','가게 이름');
+  const box=el('div',{className:'dlg'}),done=v=>{box.remove();res(v)};
+  const ok=()=>{const v=input.value.trim();if(!v){input.focus();return}done(v)};
+  input.onkeydown=e=>{if(e.key==='Enter')ok()};
+  box.append(el('div',{className:'dbox'},el('p',{},title),field(input),el('div',{className:'dbtns'},el('button',{type:'button',textContent:'취소',onclick:()=>done(null)}),el('button',{type:'button',className:'ok',textContent:'담기',onclick:ok}))));
+  box.cancel=()=>done(null);box.onclick=e=>{if(e.target===box)done(null)};
+  document.body.append(box);input.focus();
+ });
+}
+function openPicker({title,hint,items,chips=[],multi,done,add,typed}){
  document.querySelector('.picker')?.remove();
  let q='',chip='';const chosen=new Set();
  const list=el('div',{className:'plist'}),ok=el('button',{type:'button',className:'pok',onclick:()=>{box.remove();done([...chosen])}});
  const input=el('input',{type:'search',placeholder:hint,enterKeyHint:'search',oninput:()=>{q=norm(input.value);paint()},onkeydown:e=>{if(e.key==='Enter')input.blur()}});input.setAttribute('aria-label',hint);
  const bar=el('div',{className:'pchips'});
  const close=el('button',{type:'button',className:'pclose',textContent:'✕',onclick:()=>box.remove()});close.setAttribute('aria-label','닫기');
- const box=el('div',{className:'picker'},el('div',{className:'phead'},el('b',{},title),close),field(input),...(chips.length?[bar]:[]),...(add?[el('button',{type:'button',className:'padd',textContent:'＋ 새 가게 추가',onclick:()=>{box.remove();add()}})]:[]),list,...(multi?[ok]:[]));
+ const box=el('div',{className:'picker'},el('div',{className:'phead'},el('b',{},title),close),field(input),...(chips.length?[bar]:[]),...(add||typed?[el('div',{className:'paddrow'},...(add?[el('button',{type:'button',className:'padd',textContent:'＋ 새 가게 추가',onclick:()=>{box.remove();add()}})]:[]),...(typed?[el('button',{type:'button',className:'padd',textContent:'✎ 직접 입력',onclick:async()=>{const n=await askName('가게 이름을 적어 주세요.\n가게 탭에는 추가되지 않고 이 계획에만 담겨요.',input.value.trim());if(!n)return;box.remove();typed(n)}})]:[])) ]:[]),list,...(multi?[ok]:[]));
  const paint=()=>{
   bar.replaceChildren(...[['','전체'],...chips.map(c=>[c,c])].map(([k,n])=>{const l=`${n} ${items.filter(x=>!k||[].concat(x.chip).includes(k)).length}`;const b=btn(l,()=>{chip=k;paint()});b.setAttribute('aria-pressed',chip===k);return b}));
   const hit=items.filter(x=>(!chip||[].concat(x.chip).includes(chip))&&(!q||norm(x.find||x.text).includes(q)));
@@ -2784,13 +2798,13 @@ function openPicker({title,hint,items,chips=[],multi,done,add}){
  paint();document.body.append(box);
 }
 // 가게 고르기: 이름·메뉴·메모로 검색
-function pickShop({multi,taken=[],day,done,again,add}){
+function pickShop({multi,taken=[],day,done,again,add,typed}){
  const items=[...ALL].filter(p=>nameOf(p)).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'ko')).map(p=>{
   const d=data[p.id]||{};
   return {key:p.id,text:nameOf(p),sub:d.memo?.trim()||groupsOf(p.id).join(', '),chip:groupsOf(p.id),dot:d.done?'done':typeOf(p.id),off:!again&&taken.includes(p.id),
    tag:taken.includes(p.id)?'담음':day&&closedToday(p.id,day)?'휴무':'',find:`${nameOf(p)} ${d.memo||''} ${(d.menu||[]).map(m=>parts(m).n).join(' ')}`};
  });
- openPicker({title:multi?'가게 추가':'가게 고르기',hint:'가게, 메뉴, 메모 검색',items,chips:groups(),multi,done,add});
+ openPicker({title:multi?'가게 추가':'가게 고르기',hint:'가게, 메뉴, 메모 검색',items,chips:groups(),multi,done,add,typed});
 }
 const pickButton=(text,onclick)=>el('button',{type:'button',className:'pbtn',onclick},el('span',{},text),el('i',{className:'chev'}));
 const small2=(label,onclick,name)=>{const b=el('button',{type:'button',className:'rs',textContent:label,onclick});if(name)b.setAttribute('aria-label',name);return b};
@@ -2989,7 +3003,7 @@ function planCard(p){
   if(i&&f&&prev)card1.append(el('div',{className:'leg'},el('span',{},`앞 가게에서 ${distText(metres(prev,f))}`),naverRoute(()=>openRoute(name,f,{name:shopName(p.stops[i-1].shop),f:prev}))));
   list.append(card1);
  });
- const more=btn('＋ 가게 추가',()=>pickShop({multi:true,day,again:true,taken:p.stops.map(x=>x.shop),done:ids=>{p.stops.push(...ids.map(id=>({shop:id,name:shopName(id)})));change()},add:()=>addForPlan(p)}));
+ const more=btn('＋ 가게 추가',()=>pickShop({multi:true,day,again:true,taken:p.stops.map(x=>x.shop),done:ids=>{p.stops.push(...ids.map(id=>({shop:id,name:shopName(id)})));change()},add:()=>addForPlan(p),typed:n=>{p.stops.push({shop:newId('mx'),name:n,manual:true});change()}}));
  more.className='radd';if(!hasMap)card.append(more);
  if(p.stops.length){card.append(el('div',{className:'ptotal'},el('span',{},'예상 지출'),planTotal));paintTotal()}
  card.append(el('div',{className:'rfoot'},planDel()));
@@ -3108,7 +3122,7 @@ function mapEdit(p){
  const x=el('button',{type:'button',className:'pclose',textContent:'✕',onclick:close});x.setAttribute('aria-label','닫기');
  const list=el('button',{type:'button',className:'mlist',textContent:'목록으로 찾기',onclick:()=>{
   close();
-  pickShop({multi:true,day,again:true,taken:p.stops.map(s=>s.shop),done:ids=>{p.stops.push(...ids.map(id=>({shop:id,name:shopName(id)})));persist();renderRec();mapEdit(p)},add:()=>addForPlan(p,true)});
+  pickShop({multi:true,day,again:true,taken:p.stops.map(s=>s.shop),done:ids=>{p.stops.push(...ids.map(id=>({shop:id,name:shopName(id)})));persist();renderRec();mapEdit(p)},add:()=>addForPlan(p,true),typed:n=>{p.stops.push({shop:newId('mx'),name:n,manual:true});persist();renderRec();mapEdit(p)}});
  }});
  const box=el('div',{className:'picker mpick'},el('div',{className:'phead'},el('b',{},'동선 수정'),list,x),...(groups().length?[bar]:[]),el('div',{className:'mwrap'},area,menu),stops,
   el('button',{type:'button',className:'pok',textContent:'완료',onclick:close}));
@@ -3243,7 +3257,7 @@ function planForm(p){
  for(const s of p.stops){
   // 다시 들른 가게는 한 칸에 합침
   let v=visits.find(x=>x.shop===s.shop);
-  if(!v){v={shop:s.shop,name:shopName(s.shop,s.name),items:[]};visits.push(v)}
+  if(!v){v={shop:s.shop,name:shopName(s.shop,s.name),items:[],...(s.manual?{manual:true}:{})};visits.push(v)}
   v.items.push(...structuredClone(s.items||[]));
   const m=s.memo?.trim();if(m)v.memo=v.memo?v.memo+'\n'+m:m;
  }
@@ -3536,7 +3550,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/254;
+const PAGE=/*PAGE*/255;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
 let asked=false,ready=false,wanted=null,applyShops=true;
 var wiped=false;

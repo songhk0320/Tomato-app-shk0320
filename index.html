@@ -3603,7 +3603,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/263;
+const PAGE=/*PAGE*/264;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4037,13 +4037,19 @@ $('wipe').onclick=wipeAll;
 const LIVETOKEN='tomato-live-token',LIVEPW='tomato-live-pw',LIVEFILE='live.enc.json';
 const lget=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
 const liveTok=()=>lget(LIVETOKEN)||lget(TOKEN),livePw=()=>lget(LIVEPW),liveOn=()=>!!(liveTok()&&livePw());
-const LKEY={p:'_plans',l:'_logs'};
+const LKEY={p:'_plans',l:'_logs'},LSHOP=['name','type','menu','menuDate','info','group','also'],liveNew=[];
 // 후기 목록의 사진 연결은 폰마다 다르므로 뺌. 계획·기록의 폴더도 폰마다 따로
 const liveClean=v=>{if(Array.isArray(v))return v.map(x=>{if(x&&typeof x==='object'){const {photos,...r}=x;return r}return x});if(v&&typeof v==='object'){const {folder,...r}=v;return r}return v};
 const liveHash=v=>JSON.stringify(stable(liveClean(v)));
 function liveItems(){
  const m=new Map();
  for(const [c,k] of Object.entries(LKEY))for(const x of data[k]||[])m.set(c+':'+x.id,x);
+ // 직접 추가한 가게(와 그 가게 정보). 지운 가게는 빠지므로 '지움'으로 전해짐
+ const gone=new Set([...(data._removed||[]),...(data._purged||[])]);
+ for(const a of data._added||[])if(!gone.has(a.id)){
+  const d={};for(const f of LSHOP)if(data[a.id]?.[f]!=null)d[f]=data[a.id][f];
+  m.set('a:'+a.id,{s:a,d});
+ }
  for(const id of Object.keys(data)){
   if(id.startsWith('_')||!everyShop().some(p=>p.id===id))continue;
   if(data[id]?.memo?.trim())m.set('m:'+id,data[id].memo);
@@ -4069,6 +4075,18 @@ async function livePut(tok,pw,sha,doc){
 // 받은 항목을 내 폰에 넣음. 이미 있는 계획·기록은 그 자리에서 바꿔서, 열어 둔 화면이 끊기지 않게 함
 function liveApply(key,r){
  const c=key[0],id=key.slice(2);
+ if(c==='a'){
+  const have=(data._added||[]).some(x=>x.id===id);
+  if(r.del){if(have&&!(data._removed||[]).includes(id))data._removed=[...(data._removed||[]),id];return true}
+  const {s:ent,d}=r.v;
+  // 내 폰에 같은 이름의 가게가 이미 다른 번호로 있으면 겹쳐 넣지 않음
+  if(!everyShop().some(p=>p.id===id)&&everyShop().some(p=>norm(nameOf(p))===norm(d.name||ent.q)))return false;
+  if(!have)data._added=[...(data._added||[]),ent];
+  for(const k of ['_removed','_purged'])if((data[k]||[]).includes(id))data[k]=data[k].filter(i=>i!==id);
+  const x={...data[id]};for(const f of LSHOP){if(d[f]==null)delete x[f];else x[f]=d[f]}data[id]=x;
+  for(const g of [].concat(d.group||[],d.also||[]))if(g&&!(data._groups||[]).includes(g))data._groups=[...(data._groups||[]),g];
+  liveNew.push(id);return true;
+ }
  if(c==='r'){
   if(!everyShop().some(p=>p.id===id))return false;
   const x={...data[id]};
@@ -4133,7 +4151,13 @@ async function liveSync(){
    break;
   }
   liveFail=0;try{localStorage.setItem('tomato-live-at',Date.now())}catch(e){}liveStatus();
-  if(changedHere){draw(false);if(!$('recView').hidden)renderRec()}
+  if(changedHere){
+   draw(false);if(!$('recView').hidden)renderRec();
+   // 새로 받은 가게는 위치까지 찾아 지도에 표시
+   const ids=liveNew.splice(0);
+   for(const id of ids){const p=shopById(id);if(p){delete found[id];if(p.found&&!data[id]?.info?.addr)found[id]=p.found;try{await locate(p)}catch(e){}}}
+   if(ids.length){draw(false);drawPins()}
+  }
  }catch(e){
   liveFail=(typeof liveFail==='number'?liveFail:0)+1;
   if(e.status==='pw'||e.status===401){liveStatus(e.status==='pw'?'비밀번호가 달라요':'GitHub 키를 확인해 주세요')}

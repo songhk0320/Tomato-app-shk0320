@@ -3637,7 +3637,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/275;
+const PAGE=/*PAGE*/276;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4239,7 +4239,9 @@ async function liveSync(){
     const newer=r&&r.t>(L.t[key]||0);
     // 처음 맞출 때 가게 정보·그룹은 앱 주인 폰(GitHub 키가 있는 폰)이 기준
     const ownerWins=!known&&has&&r&&(key[0]==='i'||key[0]==='g')&&!!lget(TOKEN);
-    if(!ownerWins&&(!mine||(!known&&r))){
+    // 지워졌던 기록을 불러오기 등으로 다시 넣은 경우: 되살린 쪽이 이김 (다시 지워지지 않게)
+    const revive=!known&&has&&r?.del&&(key[0]==='p'||key[0]==='l');
+    if(!ownerWins&&!revive&&(!mine||(!known&&r))){
      // 내가 안 고쳤거나, 처음 맞추는 항목이면 상대 것을 따름
      if(newer&&!edit&&liveApply(key,r)){pulled=true;if(r.del)delete L.h[key];else L.h[key]=liveHash(r.v);L.t[key]=r.t}
      else if(newer&&edit)liveDirty=true;

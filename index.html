@@ -16,7 +16,7 @@ button{cursor:pointer;border:1px solid var(--line);border-radius:10px;background
 #map{height:calc(100vh - 430px);min-height:340px;border-radius:14px;border:1px solid var(--line);background:#e8ece9}
 .mark{position:relative}
 .pin{display:block;position:relative;z-index:2;width:20px;height:20px;border-radius:50%;background:var(--tomato);color:#fff;border:1.5px solid #fff;padding:0;font-size:10px;line-height:1;box-shadow:0 1px 3px #0006}
-.pin::after{content:'';position:absolute;inset:-6px}
+.pin::after{content:'';position:absolute;inset:calc(-1*var(--halo,6px))}
 .tag{position:absolute;left:calc(100% + 4px);top:50%;transform:translateY(-50%);box-sizing:border-box;width:max-content;max-width:230px;overflow-wrap:anywhere;word-break:keep-all;white-space:normal;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:7px 10px 7px 12px;box-shadow:0 2px 8px #0004;text-align:left}
 .tag.left{left:auto;right:calc(100% + 4px)}
 .tag .head{display:flex;align-items:center;gap:8px}
@@ -1246,6 +1246,12 @@ function applyStacks(){
    o.dot.classList.toggle('open',!plain&&own.some(isOpen));
    paintMix(o.dot,own,plain?()=>false:undefined);
   }
+ }
+ // 가까이 붙은 동그라미끼리는 눌리는 여유 영역이 서로의 한가운데를 덮지 않게 줄임 (겹친 곳이 잘 안 눌리던 문제)
+ const reps=pins.map((o,i)=>o.dot.style.visibility!=='hidden'?i:-1).filter(i=>i>=0);
+ for(const i of reps){
+  let d=99;for(const j of reps)if(j!==i)d=Math.min(d,Math.hypot(at[i][0]-at[j][0],at[i][1]-at[j][1]));
+  pins[i].dot.style.setProperty('--halo',Math.max(1,Math.min(6,Math.floor((d-1)/2-pins[i].dot.offsetWidth/2)))+'px');
  }
 }
 // 확대·축소하면 다시 묶음
@@ -3685,7 +3691,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/288;
+const PAGE=/*PAGE*/289;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

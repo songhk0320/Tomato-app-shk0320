@@ -3685,7 +3685,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/281;
+const PAGE=/*PAGE*/282;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4400,7 +4400,7 @@ async function bgmLoad(){
  let url=BGMURL;
  try{if(window.caches){const r=await (await caches.open('tomato-bgm')).match(BGMURL);if(r)url=URL.createObjectURL(await r.blob())}}catch(e){}
  if(bgmAudio)return bgmAudio;
- const a=new Audio(url);a.loop=true;a.volume=bgmVol;bgmAudio=a;return a;
+ const a=new Audio(url);a.preload='auto';a.loop=true;a.volume=bgmVol;bgmAudio=a;return a;
 }
 async function bgmPlay(){
  if(bgmOff||document.hidden)return;
@@ -4432,9 +4432,10 @@ $('bgm').onclick=()=>{
  box.cancel=done;box.onclick=e=>{if(e.target===box)done()};document.body.append(box);
 };
 addEventListener('pointerdown',e=>{if(!$('splash')&&!bgmOk&&!bgmOff&&!e.target.closest?.('#bgm'))bgmPlay()},true);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)bgmAudio?.pause();else if(!bgmOff)bgmPlay()});
-bgmPaint();bgmPlay();
-if(!bgmOff)bgmWarm();
+document.addEventListener('visibilitychange',()=>{if(document.hidden)bgmAudio?.pause();else if(!bgmOff&&!$('splash'))bgmPlay()});
+bgmPaint();
+// 재생은 터치 뒤에 하되, 미리 불러만 두어 터치하면 바로 나오게 함
+if(!bgmOff)bgmWarm().then(()=>bgmLoad());
 // 오프닝: 화면을 한 번 터치해야 소리가 나는 폰 규칙 때문에, 터치로 시작하게 함
 function closeSplash(force){const sp=$('splash');if(!sp||sp.classList.contains('out'))return;if(!force&&!sp.classList.contains('ready'))return;bgmPlay();sp.classList.add('out');setTimeout(()=>sp.remove(),450)}
 const TOMATO=f=>'<svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="58" rx="40" ry="36" fill="#e8503a" stroke="#5a2a22" stroke-width="3.5"/><path d="M50 27 L40 12 L49 17 L55 7 L57 18 L70 15 L61 26 L71 34 L55 30 L46 37 L43 28 Z" fill="#4c9a5b" stroke="#5a2a22" stroke-width="3" stroke-linejoin="round"/>'+f+'</svg>';

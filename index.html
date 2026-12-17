@@ -3631,7 +3631,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/271;
+const PAGE=/*PAGE*/272;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4186,6 +4186,20 @@ if(c==='x'){
  if(at>=0){const o=list[at],folder=o.folder;for(const f of Object.keys(o))delete o[f];Object.assign(o,v);if(folder)o.folder=folder}else list.push(v);
  return true;
 }
+// 번호만 다르고 내용이 같은 계획·기록은 하나만 남김 (번호가 가장 작은 것). 두 폰이 같은 규칙으로 지우므로 결과가 같아짐
+const liveDup=new Set();
+function liveDedupe(){
+ let n=0;
+ for(const [c,k] of Object.entries(LKEY)){
+  const list=data[k]||[],keep=new Map();
+  for(const x of [...list].sort((a,b)=>a.id<b.id?-1:1)){
+   const {id,...rest}=x,body=recBody(rest);
+   if(keep.has(body)){liveDup.add(c+':'+x.id);n++}else keep.set(body,x.id);
+  }
+  if(list.length&&keep.size<list.length){const ids=new Set(keep.values());data[k]=list.filter(x=>ids.has(x.id))}
+ }
+ return n;
+}
 let liveBusy=false,liveSha=null,liveTimer=0,liveDirty=false;
 async function liveSync(){
  if(!liveOn())return;
@@ -4194,6 +4208,7 @@ async function liveSync(){
  try{
   const tok=liveTok(),pw=livePw();
   for(let tries=0;tries<3;tries++){
+   if(liveDedupe())persist2();
    const L=data._live||(data._live={h:{},t:{}}),local=liveItems(),now=Date.now();
    let hit=false;for(const [k,v] of local)if(!(k in L.h)||L.h[k]!==liveHash(v)){hit=true;break}
    if(!hit)for(const k of Object.keys(L.h))if(!local.has(k)){hit=true;break}
@@ -4208,12 +4223,12 @@ async function liveSync(){
    let push=false,pulled=false;
    const keys=new Set([...local.keys(),...Object.keys(items),...Object.keys(L.h)]);
    // 안전장치: 가게(a:)는 지움을 주고받지 않음. 한 번에 4개 넘게 지워지는 건 사고로 보고 막음
-   liveXN=0;let dels=0;for(const key of keys){const has=local.has(key),r0=items[key];if((!has&&key in L.h)||(r0?.del&&has))dels++}
+   liveXN=0;let dels=0;for(const key of keys){const has=local.has(key),r0=items[key];if(liveDup.has(key))continue;if((!has&&key in L.h)||(r0?.del&&has))dels++}
    const brake=dels>3;
    for(const key of keys){
     const has=local.has(key),lv=local.get(key),known=key in L.h;
     if(key[0]==='a'&&((!has&&known)||items[key]?.del)){if(!has&&known)L.h[key]=L.h[key];continue}
-    if(brake&&((!has&&known)||(items[key]?.del&&has)))continue;
+    if(brake&&!liveDup.has(key)&&((!has&&known)||(items[key]?.del&&has)))continue;
     const lh=has?liveHash(lv):null,mine=known?L.h[key]!==lh:has,r=items[key];
     const newer=r&&r.t>(L.t[key]||0);
     // 처음 맞출 때 가게 정보·그룹은 앱 주인 폰(GitHub 키가 있는 폰)이 기준
@@ -4230,7 +4245,7 @@ async function liveSync(){
     if(has)L.h[key]=lh;else delete L.h[key];
     L.t[key]=now;push=true;
    }
-   if(pulled){persist2();changedHere=true}
+   if(pulled){if(liveDedupe())liveDirty=true;persist2();changedHere=true}
    if(push){
     try{await livePut(tok,pw,got.sha,doc);persist2();liveSha=null}
     catch(e){if(e.status===409||e.status===422){liveSha=null;continue}throw e}
@@ -4239,6 +4254,7 @@ async function liveSync(){
    try{const g2=await liveGet(tok,pw);liveSha=g2.sha}catch(e){}
    break;
   }
+  if(!liveDirty)liveDup.clear();
   liveFail=0;try{localStorage.setItem('tomato-live-at',Date.now())}catch(e){}liveStatus();
   if(changedHere){
    draw(false);if(!$('recView').hidden)renderRec();

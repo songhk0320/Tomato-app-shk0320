@@ -537,7 +537,7 @@ button.radd{border-color:#e99b8e;color:var(--tomato);background:#fff8f6}
 input:focus,textarea:focus{border-color:var(--tomato)}
 .dbox{background:#fffaf8}
 .rwrap{position:relative;isolation:isolate}
-body :is(#rec,.editor) .rfull{position:absolute;right:8px;top:8px;z-index:5;width:36px;height:36px;min-height:0;padding:0;font-size:20px;line-height:1;border-radius:10px;box-shadow:0 1px 6px #0004}
+body :is(#rec,.editor) .rfull{position:absolute;right:8px;top:8px;z-index:5;width:auto;height:36px;min-height:0;padding:0 12px;font-size:14px;font-weight:700;white-space:nowrap;line-height:1;border-radius:18px;box-shadow:0 1px 6px #0004}
 body :is(#rec,.editor) .rempty{position:absolute;inset:0;z-index:4;width:100%;border:0;background:#fff3eecc;color:var(--tomato);font-size:14px}
 .mroute{flex:none;height:28%;overflow-y:auto;display:flex;flex-direction:column;gap:5px;overscroll-behavior:contain}
 .mroute .pstop{flex:none;padding:2px 8px}
@@ -3068,7 +3068,7 @@ function planCard(p){
  const hasMap=!!(window.kakao?.maps&&map);
  if(hasMap){
   const box=el('div',{className:'rmap'}),wrap=el('div',{className:'rwrap'},box),open=()=>mapEdit(p);
-  const full=el('button',{type:'button',className:'rfull',innerHTML:PEN,onclick:open});full.setAttribute('aria-label','동선 고치기');
+  const full=el('button',{type:'button',className:'rfull',textContent:'＋ 동선 추가',onclick:open});full.setAttribute('aria-label','동선 추가');
   if(!p.stops.length)wrap.append(el('button',{type:'button',className:'rempty',textContent:'눌러서 지도에서 가게 담기',onclick:open}));
   wrap.append(full);card.append(wrap);
   requestAnimationFrame(()=>planMap(box,p));
@@ -3637,7 +3637,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/273;
+const PAGE=/*PAGE*/274;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

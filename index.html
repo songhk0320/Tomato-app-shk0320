@@ -797,6 +797,9 @@ body .picker .paddrow .padd{flex:1;width:auto;margin:0}
 .viewer .acts .dangerbtn:not(:disabled){background:var(--tomato);color:#fff;border-color:var(--tomato)}
 .viewer .acts .dangerbtn:disabled{opacity:.55}
 body .dlg{z-index:130}
+.dlg.busy .ubar{height:8px;border-radius:99px;background:#f3d9d3;overflow:hidden;margin:14px 4px 4px}
+.dlg.busy .ubar i{display:block;height:100%;width:0;border-radius:99px;background:var(--tomato);transition:width .9s linear}
+.dlg.busy .upct{display:block;margin-top:6px;font-size:12px;color:var(--sub);text-align:center}
 </style>
 </head>
 <body>
@@ -3603,7 +3606,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/266;
+const PAGE=/*PAGE*/267;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -3690,12 +3693,40 @@ function onUpdate(){
 let stopWait=null;
 function waitUpdate(){
  stopWait?.();
- const w=busy('업데이트를 받는 중이에요…\n끝나면 앱이 다시 시작돼요',130000),t0=Date.now();
+ const w=busy('새 버전을 찾는 중이에요',190000),t0=Date.now();
+ const dbox=[...document.querySelectorAll('.dlg.busy .dbox')].pop(),fill=el('i',{}),label=el('small',{className:'upct'},'');
+ dbox?.append(el('div',{className:'ubar'},fill),label);
+ // 단계: 0 새 버전 찾기 → 1 새 버전이 올라온 것 확인 → 2 GitHub 파일이 완전히 준비됨 → (앱이 받으면 끝)
+ let stage=0,pct=4,note='새 버전을 찾는 중이에요',probing=false;
+ const floor=[6,30,55];
  const kick=()=>window.Android?.checkNow?.();
- kick();
- const iv=setInterval(()=>{const n=Math.round((Date.now()-t0)/1000);w.set(`업데이트를 받는 중이에요… ${n}초\n끝나면 앱이 다시 시작돼요`);if(n%10===0)kick()},1000);
- stopWait=()=>{clearInterval(iv);w.close();stopWait=null};
- wanted=setTimeout(()=>{wanted=null;stopWait?.();say('업데이트를 받지 못했어요.\n인터넷을 확인하고 더보기에서\n업데이트 확인을 눌러 주세요.')},120000);
+ const hex=buf=>[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+ async function probe(){
+  if(probing||stage>=2)return;probing=true;
+  try{
+   const j=await (await fetch(SOURCE+'version.json?t='+Date.now(),{cache:'no-store'})).json();
+   if(j.v>PAGE){
+    if(stage<1){stage=1;note='새 버전을 확인했어요. 파일을 받는 중이에요'}
+    const html=await (await fetch(SOURCE+'index.html?t='+Date.now(),{cache:'no-store'})).arrayBuffer();
+    const sum=hex(await crypto.subtle.digest('SHA-256',html));
+    if(sum.startsWith(String(j.sha256||'').slice(0,16))){stage=2;note='파일 확인이 끝났어요. 곧 적용돼요'}
+    else note='GitHub에 새 파일이 올라가는 중이에요. 조금만 기다려 주세요'
+   }
+  }catch(e){note='인터넷 연결을 확인하는 중이에요'}
+  probing=false;
+ }
+ kick();probe();
+ const iv=setInterval(()=>{
+  const n=Math.round((Date.now()-t0)/1000);
+  if(n%4===0)kick();
+  if(n%6===0)probe();
+  // 단계별로 올라가고, 기다리는 동안은 조금씩 천천히 오름 (끝에서 멈추지 않게 92%까지)
+  pct=Math.max(pct,floor[stage]);pct+=(92-pct)*0.025;
+  fill.style.width=pct.toFixed(1)+'%';label.textContent=Math.round(pct)+'%';
+  w.set(`${note}\n${n}초`);
+ },1000);
+ stopWait=()=>{clearInterval(iv);fill.style.width='100%';w.close();stopWait=null};
+ wanted=setTimeout(()=>{wanted=null;stopWait?.();say('받는 데 시간이 오래 걸리고 있어요.\n앱을 한 번 껐다가 다시 켜 주세요.\n대부분 그때 바로 적용돼요.')},180000);
 }
 async function lookUpdate(){
  try{if(Number(localStorage.getItem(PEND))>PAGE)offerVersion()}catch(e){}
@@ -4125,8 +4156,13 @@ async function liveSync(){
    const doc=got.doc,items=doc.items,edit=liveEditing();
    let push=false,pulled=false;
    const keys=new Set([...local.keys(),...Object.keys(items),...Object.keys(L.h)]);
+   // 안전장치: 가게(a:)는 지움을 주고받지 않음. 한 번에 4개 넘게 지워지는 건 사고로 보고 막음
+   let dels=0;for(const key of keys){const has=local.has(key),r0=items[key];if((!has&&key in L.h)||(r0?.del&&has))dels++}
+   const brake=dels>3;
    for(const key of keys){
     const has=local.has(key),lv=local.get(key),known=key in L.h;
+    if(key[0]==='a'&&((!has&&known)||items[key]?.del)){if(!has&&known)L.h[key]=L.h[key];continue}
+    if(brake&&((!has&&known)||(items[key]?.del&&has)))continue;
     const lh=has?liveHash(lv):null,mine=known?L.h[key]!==lh:has,r=items[key];
     const newer=r&&r.t>(L.t[key]||0);
     if(!mine||(!known&&r)){
@@ -4197,6 +4233,19 @@ async function liveSetup(){
  await liveSync();w.close();liveStatus();
  await say('실시간 공유를 켰어요.\n고치면 몇 초 뒤 상대 폰에 보여요.');
 }
+// 한 번만: 올려 둔 가게 목록에 있는데 이 폰에서 사라진 가게를 되살림 (사고로 지워진 경우 복구)
+function rescueShops(){
+ if(data._rescued>=2)return;
+ const rm=new Set(SHARED.removed||[]);let n=0;
+ for(const a of SHARED.added||[]){
+  if(rm.has(a.id))continue;
+  if(!(data._added||[]).some(x=>x.id===a.id)&&!BASE.some(b=>b.id===a.id)){data._added=[...(data._added||[]),a];n++}
+  for(const k of ['_removed','_purged'])if((data[k]||[]).includes(a.id)){data[k]=data[k].filter(i=>i!==a.id);n++}
+  const f=SHARED.shops?.[a.id];if(f&&!data[a.id]?.group&&f.group!=null){data[a.id]={...f,...data[a.id]};n++}
+ }
+ data._rescued=2;persist2();return n;
+}
+try{rescueShops()}catch(e){}
 $('live').onclick=liveSetup;
 $('liveNow').onclick=async()=>{
  const b=$('liveNow');if(b.disabled)return;

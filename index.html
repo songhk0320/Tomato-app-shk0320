@@ -3603,7 +3603,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/261;
+const PAGE=/*PAGE*/262;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4038,15 +4038,20 @@ const LIVETOKEN='tomato-live-token',LIVEPW='tomato-live-pw',LIVEFILE='live.enc.j
 const lget=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
 const liveTok=()=>lget(LIVETOKEN)||lget(TOKEN),livePw=()=>lget(LIVEPW),liveOn=()=>!!(liveTok()&&livePw());
 const LKEY={p:'_plans',l:'_logs'};
-const liveClean=v=>{if(v&&typeof v==='object'&&!Array.isArray(v)){const {folder,...r}=v;return r}return v};
+// 후기 목록의 사진 연결은 폰마다 다르므로 뺌. 계획·기록의 폴더도 폰마다 따로
+const liveClean=v=>{if(Array.isArray(v))return v.map(x=>{if(x&&typeof x==='object'){const {photos,...r}=x;return r}return x});if(v&&typeof v==='object'){const {folder,...r}=v;return r}return v};
 const liveHash=v=>JSON.stringify(stable(liveClean(v)));
 function liveItems(){
  const m=new Map();
  for(const [c,k] of Object.entries(LKEY))for(const x of data[k]||[])m.set(c+':'+x.id,x);
- for(const id of Object.keys(data))if(!id.startsWith('_')&&data[id]?.memo?.trim()&&everyShop().some(p=>p.id===id))m.set('m:'+id,data[id].memo);
+ for(const id of Object.keys(data)){
+  if(id.startsWith('_')||!everyShop().some(p=>p.id===id))continue;
+  if(data[id]?.memo?.trim())m.set('m:'+id,data[id].memo);
+  if(data[id]?.reviews?.length)m.set('r:'+id,data[id].reviews);
+ }
  return m;
 }
-const liveEditing=()=>!!(document.querySelector('.dlg,.picker,.editor,.rform,.viewer')||recState.form||document.activeElement?.matches?.('input,textarea'));
+const liveEditing=()=>!!(document.querySelector('.dlg,.picker,.editor,.rform,.viewer')||recState.form||rv||document.activeElement?.matches?.('input,textarea'));
 async function liveGet(tok,pw){
  const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${LIVEFILE}?ref=main&t=${Date.now()}`,{cache:'no-store',headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'}});
  if(r.status===404)return {sha:null,doc:{items:{}}};
@@ -4064,6 +4069,13 @@ async function livePut(tok,pw,sha,doc){
 // 받은 항목을 내 폰에 넣음. 이미 있는 계획·기록은 그 자리에서 바꿔서, 열어 둔 화면이 끊기지 않게 함
 function liveApply(key,r){
  const c=key[0],id=key.slice(2);
+ if(c==='r'){
+  if(!everyShop().some(p=>p.id===id))return false;
+  const x={...data[id]};
+  if(r.del||!r.v?.length)delete x.reviews;
+  else{const old=x.reviews||[];x.reviews=r.v.map(n=>{const o=old.find(q=>q.d===n.d&&q.stars===n.stars)||old.find(q=>q.d===n.d);return o?.photos?{...n,photos:o.photos}:n})}
+  data[id]=x;return true;
+ }
  if(c==='m'){
   if(!everyShop().some(p=>p.id===id))return false;
   const x={...data[id]};if(r.del||!String(r.v||'').trim())delete x.memo;else x.memo=r.v;data[id]=x;return true;
@@ -4107,7 +4119,7 @@ async function liveSync(){
     }
     // 내가 고친 것: 올림 (내가 지운 건 '지움' 표시로)
     if(!has&&!r&&!known)continue;
-    items[key]={t:now,...(has?{v:key[0]==='m'?lv:liveClean(lv)}:{del:true})};
+    items[key]={t:now,...(has?{v:liveClean(lv)}:{del:true})};
     if(has)L.h[key]=lh;else delete L.h[key];
     L.t[key]=now;push=true;
    }

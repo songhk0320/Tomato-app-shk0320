@@ -1941,7 +1941,23 @@ async function photoTx(work){
  const db=await photoDB;
  return new Promise((ok,no)=>{const t=db.transaction('p','readwrite'),r=work(t.objectStore('p'));t.oncomplete=()=>ok(r?.result);t.onabort=t.onerror=()=>no(t.error)});
 }
-photoTx(s=>s.getAll()).then(all=>{photos=all.sort((a,b)=>a.at-b.at);draw(false)}).catch(()=>{});
+photoTx(s=>s.getAll()).then(all=>{photos=all.sort((a,b)=>a.at-b.at);backfillMt();draw(false)}).catch(()=>{});
+// 예전 기록으로 '최근 수정' 시각을 채움 (한 번만): 사진을 올린 때, 후기를 쓴 때, 메뉴를 고친 날 중 가장 늦은 것
+function backfillMt(){
+ if(data._mtfill)return;
+ const best={},now=Date.now(),lo=Date.parse('2020-01-01'),ok=t=>Number.isFinite(t)&&t>lo&&t<=now+864e5;
+ const up=(id,t)=>{if(id&&ok(t)&&!(best[id]>=t))best[id]=t};
+ for(const p of photos)up(p.shop,p.at);
+ for(const [id,d] of Object.entries(data)){
+  if(!d||typeof d!=='object')continue;
+  for(const r of d.reviews||[]){const t=parseInt(r.id,36);up(id,ok(t)?t:Date.parse(r.d))}
+  if(d.menuDate)up(id,Date.parse(d.menuDate))
+ }
+ let n=0;
+ for(const [id,t] of Object.entries(best))if(!(data[id]?._mt>=t)){data[id]={...data[id],_mt:t};n++}
+ data._mtfill=1;try{localStorage.setItem(STORE,JSON.stringify(data))}catch(e){}
+ return n;
+}
 // 긴 변 1280px JPEG로 줄임
 async function shrink(file){
  const src=URL.createObjectURL(file),img=new Image();
@@ -3716,7 +3732,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/299;
+const PAGE=/*PAGE*/300;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

@@ -3691,7 +3691,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/290;
+const PAGE=/*PAGE*/291;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4360,16 +4360,16 @@ async function liveSetup(){
  }
  let tok=liveTok();
  if(!tok){tok=await askSecret('GitHub 키를 붙여 넣어 주세요.\n이 폰에만 저장돼요.','GitHub 키 붙여넣기');if(!tok)return}
- const pw=await askSecret('둘이 같이 쓸 비밀번호를 넣어 주세요.\n(8자 이상. 상대 폰에도 똑같이 넣어요.\n잊으면 되살릴 수 없어요.)','비밀번호','시작');
+ const pw=await askSecret('같이 쓰는 사람 모두가 쓸 비밀번호를 넣어 주세요.\n(8자 이상. 다른 폰에도 똑같이 넣어요.\n잊으면 되살릴 수 없어요.)','비밀번호','시작');
  if(!pw)return;
  if(pw.length<8){await say('8자 이상으로 정해 주세요.');return}
  const w=busy('확인하는 중이에요…',30000);
  try{await liveGet(tok,pw)}
- catch(e){w.close();await say(e.status==='pw'?'비밀번호가 상대 폰과 달라요.':e.status===401||e.status===403||e.status===404?'GitHub 키가 맞지 않거나 권한이 없어요.':'연결하지 못했어요. 인터넷을 확인해 주세요.');return}
+ catch(e){w.close();await say(e.status==='pw'?'비밀번호가 다른 폰과 달라요.':e.status===401||e.status===403||e.status===404?'GitHub 키가 맞지 않거나 권한이 없어요.':'연결하지 못했어요. 인터넷을 확인해 주세요.');return}
  try{if(!lget(TOKEN))localStorage.setItem(LIVETOKEN,tok);localStorage.setItem(LIVEPW,pw)}catch(e){}
  data._live={h:{},t:{}};persist2();liveSha=null;
  await liveSync();w.close();liveStatus();
- await say('실시간 공유를 켰어요.\n고치면 몇 초 뒤 상대 폰에 보여요.');
+ await say('실시간 공유를 켰어요.\n고치면 몇 초 뒤 다른 폰에 보여요.');
 }
 // 한 번만: 올려 둔 가게 목록에 있는데 이 폰에서 사라진 가게를 되살림 (사고로 지워진 경우 복구)
 function rescueShops(){

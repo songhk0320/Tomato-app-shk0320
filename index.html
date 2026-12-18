@@ -394,6 +394,9 @@ body #legend [data-f]{padding-left:3px;padding-right:3px}
 body #legend #mapreset{padding:2px 5px;font-size:13px}
 /* 겹친 곳은 이름표가 서로 덮여서 숨김 */
 .mark.stack .pname{display:none}
+/* 묶음에서 가려진 가게의 빈 칸이 대표 동그라미 터치를 가로채지 않게 함 (말풍선은 그대로 눌림) */
+.mark.cover{pointer-events:none}
+.mark.cover .tag{pointer-events:auto}
 .form.manual{display:flex;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
 .form.manual input{width:100%;box-sizing:border-box}
 .form.manual .acts{margin:0}
@@ -1238,6 +1241,8 @@ function applyStacks(){
    const o=pins[j],rep=j===top,own=rep?ids:[o.shopId];
    o.group=group;
    o.dot.style.visibility=rep?'':'hidden';
+   o.dot.parentNode.classList.toggle('cover',!rep);
+   if(!o.isOpen?.())o.setZIndex(rep&&group.length>1?5:1);
    // 겹친 가게 수는 모서리에 '+n'으로 (보이는 가게 말고 더 있는 수)
    o.dot.textContent='';
    if(own.length>1)o.dot.append(el('span',{className:'mmore'},`+${own.length-1}`));
@@ -1251,7 +1256,9 @@ function applyStacks(){
  const reps=pins.map((o,i)=>o.dot.style.visibility!=='hidden'?i:-1).filter(i=>i>=0);
  for(const i of reps){
   let d=99;for(const j of reps)if(j!==i)d=Math.min(d,Math.hypot(at[i][0]-at[j][0],at[i][1]-at[j][1]));
-  pins[i].dot.style.setProperty('--halo',Math.max(1,Math.min(6,Math.floor((d-1)/2-pins[i].dot.offsetWidth/2)))+'px');
+  // 묶음(+n) 동그라미는 더 넓게 잡히고 다른 동그라미보다 위에 둠. 서로 가까우면 가운데 선(절반)까지만
+  const st=(pins[i].group?.length||1)>1;
+  pins[i].dot.style.setProperty('--halo',Math.max(st?4:2,Math.min(st?9:6,Math.floor(d/2)-2))+'px');
  }
 }
 // 확대·축소하면 다시 묶음
@@ -3176,7 +3183,19 @@ function tapThrough(content){
   if(inTag(e)){e.stopPropagation();pinTapAt=Date.now();return}
   if(e.cancelable)e.preventDefault();
   if(moved||e.touches.length)return;
-  pinTapAt=Date.now();e.target.click();
+  pinTapAt=Date.now();
+  // 동그라미가 닿아 있는 곳은 손가락에서 가장 가까운 동그라미를 누른 것으로 처리 (묶음이든 아니든 같은 규칙)
+  const hit=e.target.closest?.('.pin'),t=e.changedTouches?.[0];
+  if(hit&&t&&pins.some(o=>o.dot===hit)){
+   let best=null,bd=22;
+   for(const o of pins){
+    if(o.dot.style.visibility==='hidden')continue;
+    const r=o.dot.getBoundingClientRect(),d=Math.hypot(t.clientX-(r.left+r.width/2),t.clientY-(r.top+r.height/2));
+    if(d<bd){bd=d;best=o}
+   }
+   if(best){best.dot.click();return}
+  }
+  e.target.click();
  },{passive:false});
 }
 const planDay=p=>p.date?new Date(p.date+'T12:00'):new Date();
@@ -3691,7 +3710,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/291;
+const PAGE=/*PAGE*/292;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

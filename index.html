@@ -1166,7 +1166,7 @@ function field(input){
 }
 function save(id,patch){
  // '최근 수정순' 정렬용: 접기 같은 화면 상태만 바꾼 건 수정으로 치지 않음
- const real=Object.keys(patch).some(k=>k!=='fold');
+ const real=!('fold' in patch);  // 펼치기·접기(와 같이 따라오는 값)는 수정이 아님
  data[id]={...data[id],...patch,...(real?{_mt:Date.now()}:{})};
  try{localStorage.setItem(STORE,JSON.stringify(data))}catch(e){$('status').textContent='이 브라우저에서는 저장이 안 돼요.'}
 }
@@ -3716,7 +3716,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/298;
+const PAGE=/*PAGE*/299;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

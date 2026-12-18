@@ -1961,10 +1961,13 @@ async function readPhotos(shop,files){
  if(failed)say(`사진 ${failed}장은 불러오지 못했어요.`);
  return list;
 }
+// 사진을 더하거나 지우면 그 가게를 '최근 수정'으로 침
+function touchShop(id){if(!id)return;data[id]={...data[id],_mt:Date.now()};try{localStorage.setItem(STORE,JSON.stringify(data))}catch(e){}}
 // 추가하거나 고친 사진을 저장
 async function putPhoto(p){
  try{await photoTx(s=>{s.put(p)})}catch(e){say('사진을 저장하지 못했어요.');return false}
  const i=photos.findIndex(x=>x.id===p.id);if(i<0)photos.push(p);else photos[i]=p;
+ touchShop(p.shop);
  return true;
 }
 async function addPhotos(shop,files){
@@ -1991,7 +1994,7 @@ function showPhoto(p){
   btn('대표 지정',()=>{save(p.shop,{cover:p.id});close();draw(false)}),
   btn('사진 삭제',async()=>{
    if(!await ask('이 사진을 삭제할까요?','삭제'))return;
-   await photoTx(s=>{s.delete(p.id)});photos=photos.filter(x=>x.id!==p.id);
+   await photoTx(s=>{s.delete(p.id)});photos=photos.filter(x=>x.id!==p.id);touchShop(p.shop);
    if(rv?.photos)rv.photos=rv.photos.filter(x=>x.id!==p.id);
    close();draw(false);
   }),btn('닫기',close)));
@@ -2019,6 +2022,7 @@ function coverButton(id){
 let gallery=null,galSel=null;
 async function dropPhotos(ids){
  await photoTx(s=>{for(const i of ids)s.delete(i)});
+ for(const sh of new Set(photos.filter(x=>ids.includes(x.id)).map(x=>x.shop)))touchShop(sh);
  photos=photos.filter(x=>!ids.includes(x.id));
  if(rv?.photos)rv.photos=rv.photos.filter(x=>!ids.includes(x.id));
  draw(false);
@@ -3712,7 +3716,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/297;
+const PAGE=/*PAGE*/298;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

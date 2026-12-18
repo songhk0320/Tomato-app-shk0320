@@ -882,7 +882,7 @@ body :is(#rec,.editor) .ptrow .tpen svg{width:16px;height:16px}
 <div class="groups" id="listGroups"></div>
 <input id="listq" type="search" placeholder="🔎 가게, 메뉴, 메모 검색" aria-label="가게 목록 검색" enterkeyhint="search">
 <p class="nohit" hidden>검색 결과가 없어요. 메뉴는 직접 등록한 것만 검색돼요.</p>
-<div class="mini"><button type="button" id="addShop">＋ 가게 추가</button><button type="button" id="foldAll">모두 접기</button><select id="shopSort" class="sort" aria-label="가게 정렬"><option value="0">최근 등록순</option><option value="2">오래된 등록순</option><option value="1">이름 ↑</option><option value="-1">이름 ↓</option></select></div>
+<div class="mini"><button type="button" id="addShop">＋ 가게 추가</button><button type="button" id="foldAll">모두 접기</button><select id="shopSort" class="sort" aria-label="가게 정렬"><option value="0">최근 등록순</option><option value="3">최근 수정순</option><option value="2">오래된 등록순</option><option value="1">이름 ↑</option><option value="-1">이름 ↓</option></select></div>
 <ol id="list"></ol>
 </section>
 <section id="addView" hidden>
@@ -1019,7 +1019,7 @@ function refresh(){
  // 이름을 모르는 가게(캡처에서 못 읽은 칸)는 보여 주지 않음
  ALL=everyShop().filter(p=>!gone.has(p.id)&&nameOf(p));
  // 정렬: 기본은 최근 등록한 가게부터, 2는 등록한 순서대로, ±1은 이름순
- if(!data._sort)ALL.reverse();else if(data._sort!==2)ALL.sort((a,b)=>data._sort*nameOf(a).localeCompare(nameOf(b),'ko'));
+ if(!data._sort||data._sort===3){ALL.reverse();if(data._sort===3)ALL.sort((a,b)=>(data[b.id]?._mt||0)-(data[a.id]?._mt||0))}else if(data._sort!==2)ALL.sort((a,b)=>data._sort*nameOf(a).localeCompare(nameOf(b),'ko'));
  // 직접 등록한 가게는 처음 위치만 채움. 주소로 옮긴 위치를 덮어쓰지 않음
  for(const p of data._added||[])found[p.id]??=p.found;
 }
@@ -1072,7 +1072,7 @@ function mergeShared(keep=true,from=SHARED,force=false){
    const cur=data[to]?.[f],now=canon(cur);
    const untouched=newMenu&&(f==='menu'||f==='menuDate')||(base[f]===undefined?blank(cur)||!!S.old?.[id]?.[f]?.includes(now):now===base[f]);
    if(untouched&&!(blank(v)&&blank(cur))){
-    data[to]={...data[to],[f]:v};
+    data[to]={...data[to],[f]:v,_mt:Date.now()};
     if(f==='group'||f==='also')for(const g of [].concat(v))if(g&&!(data._groups||[]).includes(g))data._groups=[...(data._groups||[]),g];
    }
    base[f]=canon(v);
@@ -1165,7 +1165,9 @@ function field(input){
  return el('div',{className:'clr'},input,x);
 }
 function save(id,patch){
- data[id]={...data[id],...patch};
+ // '최근 수정순' 정렬용: 접기 같은 화면 상태만 바꾼 건 수정으로 치지 않음
+ const real=Object.keys(patch).some(k=>k!=='fold');
+ data[id]={...data[id],...patch,...(real?{_mt:Date.now()}:{})};
  try{localStorage.setItem(STORE,JSON.stringify(data))}catch(e){$('status').textContent='이 브라우저에서는 저장이 안 돼요.'}
 }
 // 이미 저장해 둔 메뉴의 '4.3' 가격도 원 단위로
@@ -3710,7 +3712,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/296;
+const PAGE=/*PAGE*/297;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4239,7 +4241,7 @@ if(c==='x'){
  }
  if(c==='i'){
   const d=r.v||{};if(!BASE.some(b=>b.id===id))return false;
-  const x={...data[id]};for(const f of LSHOP){if(d[f]==null)delete x[f];else x[f]=d[f]}data[id]=x;
+  const x={...data[id],_mt:Date.now()};for(const f of LSHOP){if(d[f]==null)delete x[f];else x[f]=d[f]}data[id]=x;
   for(const g of [].concat(d.group||[],d.also||[]))if(g&&!(data._groups||[]).includes(g))data._groups=[...(data._groups||[]),g];
   return true;
  }
@@ -4251,7 +4253,7 @@ if(c==='x'){
   if(!everyShop().some(p=>p.id===id)&&everyShop().some(p=>norm(nameOf(p))===norm(d.name||ent.q)))return false;
   if(!have)data._added=[...(data._added||[]),ent];
   for(const k of ['_removed','_purged'])if((data[k]||[]).includes(id))data[k]=data[k].filter(i=>i!==id);
-  const x={...data[id]};for(const f of LSHOP){if(d[f]==null)delete x[f];else x[f]=d[f]}data[id]=x;
+  const x={...data[id],_mt:Date.now()};for(const f of LSHOP){if(d[f]==null)delete x[f];else x[f]=d[f]}data[id]=x;
   for(const g of [].concat(d.group||[],d.also||[]))if(g&&!(data._groups||[]).includes(g))data._groups=[...(data._groups||[]),g];
   liveNew.push(id);return true;
  }
@@ -4260,11 +4262,11 @@ if(c==='x'){
   const x={...data[id]};
   if(r.del||!r.v?.length)delete x.reviews;
   else{const old=x.reviews||[];x.reviews=r.v.map(n=>{const o=old.find(q=>q.d===n.d&&q.stars===n.stars)||old.find(q=>q.d===n.d);return o?.photos?{...n,photos:o.photos}:n})}
-  data[id]=x;return true;
+  x._mt=Date.now();data[id]=x;return true;
  }
  if(c==='m'){
   if(!everyShop().some(p=>p.id===id))return false;
-  const x={...data[id]};if(r.del||!String(r.v||'').trim())delete x.memo;else x.memo=r.v;data[id]=x;return true;
+  const x={...data[id]};if(r.del||!String(r.v||'').trim())delete x.memo;else x.memo=r.v;x._mt=Date.now();data[id]=x;return true;
  }
  const k=LKEY[c],list=data[k]||(data[k]=[]),at=list.findIndex(x=>x.id===id);
  if(r.del){if(at>=0)list.splice(at,1);return true}

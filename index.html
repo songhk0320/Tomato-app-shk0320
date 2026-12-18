@@ -3691,7 +3691,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/289;
+const PAGE=/*PAGE*/290;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -3758,7 +3758,13 @@ async function offerVersion(){
  if(snoozed())return;
  // 확인하는 사이에 다른 창이 열렸으면 다음 기회에
  if(document.querySelector('.dlg')){asked=false;return}
- const news=kind==='app'?null:newsBox(await latestShared());
+ const lat=kind==='app'?null:await latestShared();
+ // 가게 정보만 새로 올라왔는데 내 앱에서 달라지는 게 없으면 물어보지 않고 조용히 기록만 해 둠
+ if(kind==='shop'&&lat&&!incoming(lat).length){
+  try{mergeShared(true,lat);data._from=Math.max(data._from||0,Number(info.v)||PAGE);persist()}catch(e){}
+  return;
+ }
+ const news=kind==='app'?null:newsBox(lat);
  if(document.querySelector('.dlg')){asked=false;return}
  // 묻는 동안 앱이 뒤에서 미리 받아 두게 함
  if(!ready)window.Android?.checkNow?.();

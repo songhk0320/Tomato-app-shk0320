@@ -634,7 +634,9 @@ body .plist2 button{display:flex;justify-content:space-between;align-items:cente
 .log .litems li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0;padding:2px 0;border:0;background:none;box-shadow:none;font-size:13px;line-height:1.4;color:var(--sub)}
 .log .litems span{min-width:0;word-break:keep-all;overflow-wrap:anywhere}
 .log .litems em{font-style:normal;font-weight:700;color:var(--tomato);white-space:nowrap}
-.log .litems b{flex:none;font-weight:600;font-variant-numeric:tabular-nums}.litems b.neg,input.price.neg,:is(#rec,.editor) .item input.price.neg{color:#d9432f}
+.log .litems b{flex:none;font-weight:600;font-variant-numeric:tabular-nums}.tag .avg{margin:1px 0 3px;font-size:12px;color:var(--sub)}.tag .avg b{color:#e59a00;font-weight:800}.tag .avg[hidden]{display:none}
+.title .avg{margin:2px 0 0;font-size:13px;line-height:1.3;color:var(--sub)}.title .avg b{color:#e59a00;font-weight:800}.title .avg small{font-size:12px}
+.litems b.neg,input.price.neg,:is(#rec,.editor) .item input.price.neg{color:#d9432f}
 .log .lshop{margin-top:10px}
 .fbar .fchips{flex:1;min-width:0}
 body .fbar .dsort{flex:none;margin:0 0 0 auto;min-height:0;padding:5px 9px;font-size:12px;white-space:nowrap;color:var(--sub)}
@@ -1314,6 +1316,12 @@ function fitGroup(gl=ALL.filter(p=>inGroup(p)&&found[p.id])){
  if(gl.length===1)map.setLevel(4);
 }
 $('mapreset').onclick=()=>{closeTags();focused=null;fitGroup()};
+// 후기에 남긴 별점의 평균. 가게 카드와 지도 말풍선에서 같이 씀
+function fillAvg(box,id){
+ const rs=(data[id]?.reviews||[]).map(r=>r.stars).filter(n=>n>0);
+ box.hidden=!rs.length;
+ box.replaceChildren(...(rs.length?[el('b',{},'★ '+(rs.reduce((a,n)=>a+n,0)/rs.length).toFixed(1)),el('small',{},` (${rs.length})`)]:[]));
+}
 function drawPins(){
  if(!map)return;
  pins.forEach(o=>o.setMap(null));pins=[];
@@ -1325,7 +1333,8 @@ function drawPins(){
   const name=nameOf(p)||'이름을 모르는 가게';
   const label=el('button',{type:'button',textContent:name,onclick:()=>{tagWas=p.id;closeTags();goShop(p.id)}});
   const check=el('button',{type:'button',className:'check',textContent:'✓'});check.setAttribute('aria-label','가봤어요');
-  const tag=el('div',{className:'tag',hidden:true},el('div',{className:'head'},label,check),badge(p.id),...(data[p.id]?.memo?.trim()?[el('p',{className:'tagnote'},data[p.id].memo.trim())]:[]),
+  const av=el('div',{className:'avg'});fillAvg(av,p.id);
+  const tag=el('div',{className:'tag',hidden:true},el('div',{className:'head'},label,check),av,badge(p.id),...(data[p.id]?.memo?.trim()?[el('p',{className:'tagnote'},data[p.id].memo.trim())]:[]),
    el('button',{type:'button',className:'go',onclick:()=>{tagWas=p.id;closeTags();goShop(p.id)}},'매장 바로가기 →'));
   const dot=el('button',{type:'button',className:'pin '+typeOf(p.id),});
   const rest=!plain&&closedToday(p.id);dot.classList.toggle('rest',rest);
@@ -1345,7 +1354,7 @@ function drawPins(){
    closeTags();
    if(!open)return;
    o.setZIndex(10);
-   if(near.length<2){tag.hidden=false;fit(tag);return}
+   if(near.length<2){fillAvg(av,p.id);tag.hidden=false;fit(tag);return}
    // 많이 겹친 곳은 목록 대신 그 가게들이 보이게 확대. 같은 건물처럼 더 벌어지지 않으면 목록을 보여 줌
    if(near.length>6&&zoomInto(near))return;
    // 목록은 늘 가나다순
@@ -2353,6 +2362,7 @@ function draw(move=true){
   const foldBtn=el('button',{type:'button',className:'shut fold',onclick:()=>{if(menuq){qopen[fold?'add':'delete'](p.id);if(fold&&data[p.id]?.shut)save(p.id,{shut:false})}else save(p.id,fold?{fold:false,shut:false}:{fold:true});draw(false)}},el('i',{className:'chev'}));
   foldBtn.setAttribute('aria-expanded',!fold);foldBtn.setAttribute('aria-label',fold?'가게 펼치기':'가게 접기');
   const title=el('div',{className:'title'},el('h2',{},nameBtn));
+  {const av=el('div',{className:'avg',title:'후기 별점 평균'});fillAvg(av,p.id);if(!av.hidden)title.append(av)}
   if(d.memo?.trim())title.append(el('p',{className:'note'},d.memo.trim()));
   title.append(badge(p.id));
   const x=el('button',{type:'button',className:'del',textContent:'삭제',onclick:()=>removeShop(p)});x.setAttribute('aria-label',(name||'가게')+' 삭제');
@@ -3732,7 +3742,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/303;
+const PAGE=/*PAGE*/304;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

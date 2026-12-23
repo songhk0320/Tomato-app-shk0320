@@ -634,7 +634,7 @@ body .plist2 button{display:flex;justify-content:space-between;align-items:cente
 .log .litems li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0;padding:2px 0;border:0;background:none;box-shadow:none;font-size:13px;line-height:1.4;color:var(--sub)}
 .log .litems span{min-width:0;word-break:keep-all;overflow-wrap:anywhere}
 .log .litems em{font-style:normal;font-weight:700;color:var(--tomato);white-space:nowrap}
-.log .litems b{flex:none;font-weight:600;font-variant-numeric:tabular-nums}
+.log .litems b{flex:none;font-weight:600;font-variant-numeric:tabular-nums}.litems b.neg,input.price.neg,:is(#rec,.editor) .item input.price.neg{color:#d9432f}
 .log .lshop{margin-top:10px}
 .fbar .fchips{flex:1;min-width:0}
 body .fbar .dsort{flex:none;margin:0 0 0 auto;min-height:0;padding:5px 9px;font-size:12px;white-space:nowrap;color:var(--sub)}
@@ -3022,7 +3022,7 @@ const folderButton=(x,done)=>pickButton(x.folder?'📁 '+x.folder:'📁 폴더 �
 // 가게 하나에서 먹을(먹은) 것: 메뉴, 가격, 수량. changed 는 줄이 늘고 줄 때, typed 는 글자·수량만 바뀔 때
 function itemRows(list,shop,changed,typed){
  const rows=list.map((x,i)=>{
-  const n=el('input',{value:x.n,placeholder:'메뉴',oninput:()=>{x.n=n.value;typed()}}),p=el('input',{value:x.p,placeholder:'가격',inputMode:'numeric',className:'price',oninput:()=>{x.p=p.value;typed()}});
+  const n=el('input',{value:x.n,placeholder:'메뉴',oninput:()=>{x.n=n.value;typed()}}),p=el('input',{value:x.p,placeholder:'가격',inputMode:'numeric',className:'price'+(amount(x.p)<0?' neg':''),oninput:()=>{x.p=p.value;p.classList.toggle('neg',amount(p.value)<0);typed()}});
   const count=el('b',{},String(qty(x))),step=d=>{x.q=Math.max(1,qty(x)+d);count.textContent=x.q;typed()};
   const minus=el('button',{type:'button',textContent:'−',onclick:()=>step(-1)}),plus=el('button',{type:'button',textContent:'＋',onclick:()=>step(1)});
   n.setAttribute('aria-label','메뉴 이름');p.setAttribute('aria-label','가격');minus.setAttribute('aria-label','수량 줄이기');plus.setAttribute('aria-label','수량 늘리기');
@@ -3037,7 +3037,7 @@ function itemRows(list,shop,changed,typed){
    done:keys=>{for(const i of keys)addItem(list,parts(menu[i]).n,String(priceOf(menu[i])||''));changed()}}))]:[]),
   small2('＋ 직접 입력',()=>{list.push({n:'',p:'',q:1});changed()}))];
 }
-const itemList=list=>el('ul',{className:'litems'},...list.filter(x=>x.n||amount(x.p)).map(x=>el('li',{},el('span',{},x.n||'메뉴',...(qty(x)>1?[el('em',{},` ×${qty(x)}`)]:[])),el('b',{},amount(x.p)?money(amount(x.p)*qty(x)):''))));
+const itemList=list=>el('ul',{className:'litems'},...list.filter(x=>x.n||amount(x.p)).map(x=>el('li',{},el('span',{},x.n||'메뉴',...(qty(x)>1?[el('em',{},` ×${qty(x)}`)]:[])),el('b',{className:amount(x.p)<0?'neg':''},amount(x.p)?money(amount(x.p)*qty(x)):''))));
 const itemText=list=>list.filter(x=>x.n||amount(x.p)).map(x=>(x.n||'메뉴')+(qty(x)>1?` ×${qty(x)}`:'')).join(', ');
 // 칸 옮기기: 손잡이는 바로, 칸의 다른 곳은 꾹 눌러서. 끄는 칸은 손가락을 따라가고 나머지는 비켜 줌
 function dragCard(card,p,change,gripOnly=false){
@@ -3539,7 +3539,7 @@ function drawReceipt(list,title,logo){
     const lines=wrap(x.n||'메뉴',R-L-210,23);
     lines.forEach((line,i)=>add(34,y=>{
      text(line,L+14,y+25,23,'#444');
-     if(!i){text(String(qty(x)),R-160,y+25,23,'#444','center');text(amount(x.p)?(amount(x.p)*qty(x)).toLocaleString():'-',R,y+25,23,'#444','right')}
+     if(!i){text(String(qty(x)),R-160,y+25,23,'#444','center');text(amount(x.p)?(amount(x.p)*qty(x)).toLocaleString():'-',R,y+25,23,amount(x.p)<0?'#d9432f':'#444','right')}
     }));
    }
    add(38,y=>{text('소계',R-160,y+25,21,'#777','center');text(sum(v.items).toLocaleString(),R,y+25,24,'#2b2b2b','right')});
@@ -3627,7 +3627,7 @@ function drawPlan(p,logo){
   if(s.memo?.trim()){for(const line of wrap(s.memo.trim(),right-x0,22))rows.push([32,y=>text(line,x0,y+24,22,'#8a6a62')]);if(s.items?.length)rows.push([8,()=>{}])}
   for(const it of s.items||[]){
    const price=amount(it.p)*qty(it),lines=wrap((it.n||'메뉴')+(qty(it)>1?` × ${qty(it)}`:''),right-x0-140,24);
-   lines.forEach((line,k)=>rows.push([36,y=>{text(line,x0,y+27,24,'#5a4640');if(!k&&price)text(money(price),right,y+27,24,'#5a4640','right')}]));
+   lines.forEach((line,k)=>rows.push([36,y=>{text(line,x0,y+27,24,'#5a4640');if(!k&&price)text(money(price),right,y+27,24,price<0?'#d9432f':'#5a4640','right')}]));
   }
   const total=sum(s.items||[]);
   if(total)rows.push([46,y=>{g.strokeStyle='#f1cfc6';g.lineWidth=2;g.beginPath();g.moveTo(x0,y+8);g.lineTo(right,y+8);g.stroke();text('소계',x0,y+38,22,'#8a6a62');text(money(total),right,y+38,27,'#d9432f','right')}]);
@@ -3732,7 +3732,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/302;
+const PAGE=/*PAGE*/303;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

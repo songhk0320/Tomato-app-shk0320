@@ -885,7 +885,7 @@ body :is(#rec,.editor) .ptrow .tpen svg{width:16px;height:16px}
 <div class="groups" id="listGroups"></div>
 <input id="listq" type="search" placeholder="🔎 가게, 메뉴, 메모 검색" aria-label="가게 목록 검색" enterkeyhint="search">
 <p class="nohit" hidden>검색 결과가 없어요. 메뉴는 직접 등록한 것만 검색돼요.</p>
-<div class="mini"><button type="button" id="addShop">＋ 가게 추가</button><button type="button" id="foldAll">모두 접기</button><select id="shopSort" class="sort" aria-label="가게 정렬"><option value="0">최근 등록순</option><option value="3">최근 수정순</option><option value="2">오래된 등록순</option><option value="1">이름 ↑</option><option value="-1">이름 ↓</option></select></div>
+<div class="mini"><button type="button" id="addShop">＋ 가게 추가</button><button type="button" id="foldAll">모두 접기</button><select id="shopSort" class="sort" aria-label="가게 정렬"><option value="0">최근 등록순</option><option value="2">오래된 등록순</option><option value="3">최근 수정순</option><option value="4">별점 높은순</option><option value="1">이름 ↑</option><option value="-1">이름 ↓</option></select></div>
 <ol id="list"></ol>
 </section>
 <section id="addView" hidden>
@@ -1022,7 +1022,9 @@ function refresh(){
  // 이름을 모르는 가게(캡처에서 못 읽은 칸)는 보여 주지 않음
  ALL=everyShop().filter(p=>!gone.has(p.id)&&nameOf(p));
  // 정렬: 기본은 최근 등록한 가게부터, 2는 등록한 순서대로, ±1은 이름순
- if(!data._sort||data._sort===3){ALL.reverse();if(data._sort===3)ALL.sort((a,b)=>(data[b.id]?._mt||0)-(data[a.id]?._mt||0))}else if(data._sort!==2)ALL.sort((a,b)=>data._sort*nameOf(a).localeCompare(nameOf(b),'ko'));
+ if(!data._sort||data._sort===3||data._sort===4){ALL.reverse();if(data._sort===3)ALL.sort((a,b)=>(data[b.id]?._mt||0)-(data[a.id]?._mt||0));
+  // 후기 별점 평균이 높은 순. 별점이 없는 가게는 맨 아래, 같으면 최근 등록 순
+  if(data._sort===4){const av=id=>{const r=(data[id]?.reviews||[]).map(x=>x.stars).filter(n=>n>0);return r.length?r.reduce((a,n)=>a+n,0)/r.length:-1};ALL.sort((a,b)=>av(b.id)-av(a.id))}}else if(data._sort!==2)ALL.sort((a,b)=>data._sort*nameOf(a).localeCompare(nameOf(b),'ko'));
  // 직접 등록한 가게는 처음 위치만 채움. 주소로 옮긴 위치를 덮어쓰지 않음
  for(const p of data._added||[])found[p.id]??=p.found;
 }
@@ -3743,7 +3745,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/306;
+const PAGE=/*PAGE*/307;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

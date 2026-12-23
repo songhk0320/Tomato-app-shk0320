@@ -3360,10 +3360,10 @@ function mapEdit(p){
 // ── 먹은 기록 ──
 const logs=()=>data._logs||[];
 // 먹은 기록과 영수증에는 0원인 가게·메뉴를 보여 주지 않음. 적은 내용은 남아 있어 '수정'에서 보임
-const paidVisits=l=>visitsOf(l).filter(v=>sum(v.items||[])>0).map(v=>({...v,items:v.items.filter(x=>amount(x.p))}));
+const paidVisits=l=>visitsOf(l).filter(v=>sum(v.items||[])!==0).map(v=>({...v,items:v.items.filter(x=>amount(x.p))}));
 // 먹은 기록 화면은 0원이어도 메모가 있으면 남김 (영수증은 paidVisits)
 const shownVisits=l=>visitsOf(l).map(v=>({...v,items:(v.items||[]).filter(x=>amount(x.p))})).filter(v=>v.items.length||v.memo?.trim());
-const shownLog=l=>l.total>0||!!l.memo?.trim()||shownVisits(l).length>0;
+const shownLog=l=>l.total!==0||!!l.memo?.trim()||shownVisits(l).length>0;
 // 예전에 기록 전체 메모에 '가게이름: 메모'로 들어간 줄은 그 가게 밑으로 옮김
 {let moved=false;
  for(const l of logs()){
@@ -3376,7 +3376,7 @@ const shownLog=l=>l.total>0||!!l.memo?.trim()||shownVisits(l).length>0;
  }
  if(moved)persist();
 }
-const amount=v=>+String(v).replace(/[^\d]/g,'')||0;
+const amount=v=>{const t=String(v).trim(),n=+t.replace(/[^\d]/g,'')||0;return /^[-−–﹣－]/.test(t)?-n:n};
 const qty=x=>x.q||1;
 const sum=items=>items.reduce((n,x)=>n+amount(x.p)*qty(x),0);
 // 같은 메뉴를 또 담으면 줄을 늘리지 않고 수량을 올림
@@ -3479,7 +3479,7 @@ function listBox(title,rows){
  document.body.append(box);
 }
 function pickReceipt(){
- const all=logs().filter(l=>l.total>0).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+ const all=logs().filter(l=>l.total!==0).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
  if(!all.length){say('내보낼 먹은 기록이 없어요.');return}
  const sub=l=>`${l.length}번 · ${money(l.reduce((n,x)=>n+x.total,0))}`;
  const rows=[['전체 기록',sub(all),()=>showReceipt(all,'전체')]];
@@ -3732,7 +3732,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/301;
+const PAGE=/*PAGE*/302;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

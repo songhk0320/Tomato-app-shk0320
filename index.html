@@ -3909,7 +3909,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/316;
+const PAGE=/*PAGE*/317;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4378,13 +4378,14 @@ $('wipe').onclick=wipeAll;
 const LIVETOKEN='tomato-live-token',LIVEPW='tomato-live-pw',LIVEFILE='live.enc.json';
 const lget=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
 const liveTok=()=>lget(LIVETOKEN)||lget(TOKEN),livePw=()=>lget(LIVEPW),liveOn=()=>!!(liveTok()&&livePw());
-const LKEY={p:'_plans',l:'_logs'},LSHOP=['name','type','menu','menuDate','info','group','also'],liveNew=[];let liveXN=0;
+const RECKEY='z:rec',LKEY={p:'_plans',l:'_logs'},LSHOP=['name','type','menu','menuDate','info','group','also'],liveNew=[];let liveXN=0;
 // 후기 목록의 사진 연결은 폰마다 다르므로 뺌. 계획·기록의 폴더도 폰마다 따로
 const liveClean=v=>{if(Array.isArray(v))return v.map(x=>{if(x&&typeof x==='object'){const {photos,...r}=x;return r}return x});if(v&&typeof v==='object'){const {folder,...r}=v;return r}return v};
 const liveHash=v=>JSON.stringify(stable(liveClean(v)));
 function liveItems(){
  const m=new Map();
- for(const [c,k] of Object.entries(LKEY))for(const x of data[k]||[])m.set(c+':'+x.id,x);
+ // 계획·기록·폴더는 통째로 한 묶음. 마지막에 고친 폰의 모습 그대로 다른 폰이 따라감
+ m.set(RECKEY,{p:data._plans||[],l:data._logs||[],pf:data._pfolders||[],lf:data._lfolders||[]});
  // 직접 추가한 가게(와 그 가게 정보). 지운 가게는 빠지므로 '지움'으로 전해짐
  const gone=new Set([...(data._removed||[]),...(data._purged||[])]);
  for(const a of data._added||[])if(!gone.has(a.id)){
@@ -4465,6 +4466,11 @@ if(c==='x'){
   if(!everyShop().some(p=>p.id===id))return false;
   const x={...data[id]};if(r.del||!String(r.v||'').trim())delete x.memo;else x.memo=r.v;x._mt=Date.now();data[id]=x;return true;
  }
+ if(c==='z'){
+  const v=r.v;if(!v||!Array.isArray(v.p)||!Array.isArray(v.l))return false;
+  data._plans=structuredClone(v.p);data._logs=structuredClone(v.l);
+  data._pfolders=[...(v.pf||[])];data._lfolders=[...(v.lf||[])];return true;
+ }
  const k=LKEY[c],list=data[k]||(data[k]=[]),at=list.findIndex(x=>x.id===id);
  if(r.del){if(at>=0)list.splice(at,1);return true}
  const v=structuredClone(r.v);
@@ -4495,6 +4501,7 @@ async function liveSync(){
   for(let tries=0;tries<3;tries++){
    if(liveDedupe())persist2();
    const L=data._live||(data._live={h:{},t:{}}),local=liveItems(),now=Date.now();
+   for(const k of Object.keys(L.h))if(k[0]==='p'||k[0]==='l'){delete L.h[k];delete L.t[k]}
    let hit=false;for(const [k,v] of local)if(!(k in L.h)||L.h[k]!==liveHash(v)){hit=true;break}
    if(!hit)for(const k of Object.keys(L.h))if(!local.has(k)){hit=true;break}
    // 내 쪽에 바뀐 게 없고 원격도 그대로면 풀지 않고 넘어감
@@ -4511,6 +4518,24 @@ async function liveSync(){
    liveXN=0;let dels=0;for(const key of keys){const has=local.has(key),r0=items[key];if(liveDup.has(key))continue;if((!has&&key in L.h)||(r0?.del&&has))dels++}
    const brake=dels>3;
    for(const key of keys){
+    // 예전 방식(계획·기록 하나씩)으로 올라간 것은 더 보지 않음
+    if(key[0]==='p'||key[0]==='l')continue;
+    if(key===RECKEY){
+     const lv=local.get(key),lh=liveHash(lv),known=key in L.h,r=items[key];
+     const empty=!lv.p.length&&!lv.l.length&&!lv.pf.length&&!lv.lf.length;
+     if(!known){
+      // 처음: 올려 둔 게 있으면 그걸로 통째로 바뀜(바꾸기 전 모습은 자동 백업). 없으면 앱 주인 폰만 처음 한 번 올림
+      if(r&&r.v){if(edit){liveDirty=true;continue}if(!empty)autoBackup();if(liveApply(key,r)){pulled=true;L.h[key]=liveHash(r.v);L.t[key]=r.t}}
+      else if(!empty&&lget(TOKEN)){items[key]={t:now,v:liveClean(lv)};L.h[key]=lh;L.t[key]=now;push=true}
+      continue;
+     }
+     if(L.h[key]!==lh){items[key]={t:now,v:liveClean(lv)};L.h[key]=lh;L.t[key]=now;push=true}
+     else if(r&&r.v&&r.t>(L.t[key]||0)){
+      if(edit){liveDirty=true;continue}
+      if(liveApply(key,r)){pulled=true;L.h[key]=liveHash(r.v);L.t[key]=r.t}
+     }
+     continue;
+    }
     const has=local.has(key),lv=local.get(key),known=key in L.h;
     if(key[0]==='a'&&((!has&&known)||items[key]?.del)){if(!has&&known)L.h[key]=L.h[key];continue}
     if(brake&&!liveDup.has(key)&&((!has&&known)||(items[key]?.del&&has)))continue;

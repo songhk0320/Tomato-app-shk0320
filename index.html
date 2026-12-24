@@ -1392,13 +1392,18 @@ function drawPins(){
   // 동그라미를 누르면 옆에 이름과 체크 버튼이 뜸. 이름을 누르면 아래 카드로 이동
   const name=nameOf(p)||'이름을 모르는 가게';
   const label=el('button',{type:'button',textContent:name,onclick:()=>{tagWas=p.id;closeTags();goShop(p.id)}});
+  const check=el('button',{type:'button',className:'check',textContent:'✓'});check.setAttribute('aria-label','가봤어요');
   const av=el('div',{className:'avg'});fillAvg(av,p.id);
-  const tag=el('div',{className:'tag',hidden:true},el('div',{className:'head'},label),av,badge(p.id),...(data[p.id]?.memo?.trim()?[el('p',{className:'tagnote'},data[p.id].memo.trim())]:[]),
+  const tag=el('div',{className:'tag',hidden:true},el('div',{className:'head'},label,check),av,badge(p.id),...(data[p.id]?.memo?.trim()?[el('p',{className:'tagnote'},data[p.id].memo.trim())]:[]),
    el('button',{type:'button',className:'go',onclick:()=>{tagWas=p.id;closeTags();goShop(p.id)}},'매장 바로가기 →'));
   const dot=el('button',{type:'button',className:'pin '+typeOf(p.id),});
   const rest=!plain&&closedToday(p.id);dot.classList.toggle('rest',rest);
   dot.setAttribute('aria-label',rest?name+' 오늘 휴무':name);
   dot.dataset.pin=p.id;paintEnded(dot);
+  // 체크는 가게 탭에만 초록으로 나타나고, 지도 핀 색은 바뀌지 않음
+  const paint=()=>{const on=!!data[p.id]?.done;check.classList.toggle('on',on);check.setAttribute('aria-pressed',on)};
+  paint();
+  check.onclick=()=>{save(p.id,{done:!data[p.id]?.done});paint();draw(false);countStacks()};
   const content=el('div',{className:'mark'},dot,el('span',{className:'pname',textContent:name}),tag);
   const o=new kakao.maps.CustomOverlay({map,position:pos,content});
   o.content=content;tapThrough(content);
@@ -3904,7 +3909,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/318;
+const PAGE=/*PAGE*/319;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

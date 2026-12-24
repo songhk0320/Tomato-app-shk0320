@@ -3910,7 +3910,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/332;
+const PAGE=/*PAGE*/333;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4871,6 +4871,8 @@ function askUpdate(kind='',news=null){
 }
 let offering=false;
 async function offerUpdate(){
+ // 웹에서는 업데이트 창을 띄우지 않음
+ if(!window.Android)return;
  if(offering||document.querySelector('.dlg')||document.activeElement.matches('input,textarea'))return;
  const ids=newsIds();
  // 보이는 게 달라지지 않으면 (앱 주인 등) 조용히 기록만 해 둠
@@ -4888,7 +4890,7 @@ async function offerUpdate(){
 }
 // 앱을 켤 때, 그리고 10분 넘게 나가 있다가 돌아왔을 때 물어봄
 let left=0;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&left&&Date.now()-left>600000){asked=false;lookUpdate()}});
+document.addEventListener('visibilitychange',()=>{if(window.Android&&!document.hidden&&left&&Date.now()-left>600000){asked=false;lookUpdate()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)left=Date.now();else if(left&&Date.now()-left>600000&&!window.Android?.holds?.())offerUpdate()});
 // 이미 '업데이트'를 눌렀으면 다시 묻지 않고 가게까지 합침. 예전 APK는 가게를 합치기 전에 물음
 let agreed=!!window.Android?.holds?.();
@@ -4898,12 +4900,34 @@ try{if(localStorage.getItem(LOADING)){localStorage.removeItem(LOADING);markUpdat
 showUpdated();
 // '앱만' 업데이트했으면 새 화면에 든 가게 정보는 합치지 않음
 try{if(localStorage.getItem(APPONLY)){localStorage.removeItem(APPONLY);data._from=Math.max(PAGE,data._from||0);persist()}}catch(e){}
+// 웹 링크로 보는 사람에게는 묻지 않고 바로 보여 줌. 예전에 취소해서 지역이 비어 있으면 처음부터 다시 채움
+if(!window.Android){
+ agreed=true;
+ if(SHARED?.groups?.length&&!groups().length){delete data._sync;delete data._seen;delete data._from}
+}
 if(agreed){
  // 예전 화면에서 업데이트를 눌러 온 경우에도 합치기 전에 저장
  if((data._from||data._sync)&&(data._from||0)<PAGE)autoBackup();
  mergeShared();draw();
 }else offerUpdate();
-lookUpdate();
+// 웹: 브라우저에 남은 예전 화면이 열렸으면 묻지 않고 바로 최신 화면으로 바꿈 (주소에 잠깐 번호를 붙여 저장된 화면을 건너뜀)
+async function webFresh(){
+ if(window.Android)return;
+ try{
+  const v=(await (await fetch('version.json?t='+Date.now(),{cache:'no-store'})).json()).v,K='tomato-web-fresh';
+  if(!(v>PAGE)||liveEditing())return;
+  // 새 화면이 아직 다 올라오지 않았을 때 계속 다시 열리지 않게 1분에 한 번만
+  const [was,at]=(sessionStorage.getItem(K)||'').split(':').map(Number);
+  if(was===v&&Date.now()-at<60000)return;
+  sessionStorage.setItem(K,v+':'+Date.now());try{saveUI()}catch(e){}
+  location.replace(location.pathname+'?v='+v);
+ }catch(e){}
+}
+if(window.Android)lookUpdate();
+else{
+ if(/[?&]v=\d/.test(location.search))try{history.replaceState(history.state,'',location.pathname+location.hash)}catch(e){}
+ webFresh();document.addEventListener('visibilitychange',()=>{if(!document.hidden)webFresh()});
+}
 window.Android?.booted?.();
 let saving;
 const saveSoon=()=>{clearTimeout(saving);saving=setTimeout(saveUI,200)};

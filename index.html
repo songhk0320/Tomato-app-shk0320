@@ -471,7 +471,7 @@ body .rrow .pbtn{display:flex;align-items:center;justify-content:space-between;g
 #nav button.plus{width:48px;height:48px;justify-self:center;border-radius:50%;border:2px solid var(--tomato);color:var(--tomato);font-size:28px;font-weight:400}
 #nav button.plus[aria-pressed=true]{background:var(--tomato);color:#fff}
 #nav button[data-view=moreView]{font-size:22px}
-#moreView .backup{margin-top:4px}
+#moreView .backup,#recView .backup{margin-top:4px}
 .visit{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px}
 .iline{gap:6px;justify-content:flex-start}.iline.end{justify-content:flex-end}
 .lhead{justify-content:space-between}
@@ -486,6 +486,9 @@ body :is(#rec,.editor) .item button.rs{padding:3px 7px}
 #nav button.plus{border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
 #nav button.plus[aria-pressed=true]{background:var(--bg);border-color:var(--sub);color:var(--ink)}
 #nav{grid-template-columns:repeat(4,1fr)}
+#stars .shead{margin:2px 0 2px}#stars .sub{margin:0 0 10px;color:var(--sub);font-size:13px}
+#stars .schips{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px}#stars .schips button{padding:7px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font-size:14px}#stars .schips button[aria-pressed=true]{background:var(--tomato);border-color:var(--tomato);color:#fff}
+#stars .scount{margin:0 2px 8px;color:var(--sub);font-size:13px}#stars ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}#stars li{display:flex;align-items:center;gap:10px;padding:11px 12px;border:2px solid #efb0a4;border-radius:14px;background:var(--card);box-shadow:0 2px 10px #c0392b17}#stars li .sb{flex:1;min-width:0;text-align:left;border:0;background:none;padding:0}#stars li .sn{display:block;font-size:16px;color:var(--ink);overflow-wrap:anywhere;word-break:keep-all}#stars li .st{display:block;margin-top:2px;font-size:12.5px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#stars li .sa{flex:none;min-width:54px;font-size:17px;font-weight:800;color:#e59a00}#stars .none{padding:30px 10px;text-align:center;color:var(--sub)}
 #listView>.mini #addShop{margin-right:auto;min-height:0;padding:5px 12px;font-size:12px;line-height:18px;border-radius:999px;color:var(--ink)}
 .fbar{display:flex;align-items:center;gap:4px;margin-bottom:10px}
 .fchips{display:flex;gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
@@ -653,12 +656,16 @@ body .log button.vfold{flex:none;width:22px;height:24px;min-height:0;margin:0;pa
 .dbox.rbox{width:100%;padding:12px}
 .rview{max-height:66vh;overflow-y:auto;margin-bottom:10px;border-radius:8px}
 .rview img{display:block;width:100%}
-#moreView .backup{margin:6px 0 18px;padding:18px 16px 16px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 10px #d9432f14}
-#moreView .backup h2{margin:0 0 6px}
-#moreView .backup .addr{margin:0 0 14px}
-#moreView .backup .acts{margin:0}
-#moreView .backup [role=status]{margin:10px 0 0}
-#moreView .backup [role=status]:empty{display:none}
+#moreView .backup,#recView .backup{margin:6px 0 18px;padding:18px 16px 16px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 10px #d9432f14}
+#moreView .backup h2,#recView .backup h2{margin:0 0 6px}
+/* 기록 화면 맨 아래의 내보내기: 계획 카드와 달라 보이게 점선으로 갈라 두고 화면 아래쪽에 붙임 */
+#recView:not([hidden]){display:flex;flex-direction:column;min-height:calc(100dvh - 230px)}
+#recView .backup{margin:auto 0 6px;padding:16px 2px 4px;background:none;border:0;border-top:2px dashed #e6b9ae;border-radius:0;box-shadow:none}
+#recView .backup h2{font-size:15px;color:var(--sub)}#recView #rec{padding-bottom:30px}
+#moreView .backup .addr,#recView .backup .addr{margin:0 0 14px}
+#moreView .backup .acts,#recView .backup .acts{margin:0}
+#moreView .backup [role=status],#recView .backup [role=status]{margin:10px 0 0}
+#moreView .backup [role=status]:empty,#recView .backup [role=status]:empty{display:none}
 /* 어느 탭에서든 로고의 크기와 자리를 똑같이 */
 main,main.home{padding-top:8px}
 body h1.logo,main.home h1.logo{flex:none;margin:0 0 8px;height:46px;font-size:min(28.5px,7vw);line-height:1.2}
@@ -896,14 +903,19 @@ body :is(#rec,.editor) .ptrow .tpen svg{width:16px;height:16px}
 <h2 id="trashTitle" hidden>삭제한 가게</h2>
 <ol id="trash"></ol>
 </section>
-<section id="recView" hidden><div id="rec"></div></section>
+<section id="starView" hidden><div id="stars"></div></section>
+<section id="recView" hidden><div id="rec"></div>
+<div class="backup"><h2 id="outTitle">🧾 내보내기</h2>
+<p class="addr" id="outDesc"></p>
+<div class="acts"><button type="button" id="rcpt">영수증 만들기</button><button type="button" id="planout">계획표 내보내기</button></div></div>
+</section>
 <section id="moreView" hidden>
+<div class="backup"><h2>📒 기록</h2>
+<p class="addr">먹은 기록과 빵투어 계획을 봐요.</p>
+<div class="acts"><button type="button" id="recGo">기록 열기</button></div></div>
 <div class="backup"><h2>💾 백업</h2>
 <p class="addr">앱 안에 저장하고 날짜별로 불러와요.</p>
 <div class="acts"><button type="button" id="bk">백업 저장</button><button type="button" id="rs">백업 불러오기</button></div></div>
-<div class="backup"><h2>🧾 기록 내보내기</h2>
-<p class="addr">먹은 기록은 영수증으로, 계획은 계획표로 저장해요.</p>
-<div class="acts"><button type="button" id="rcpt">영수증 만들기</button><button type="button" id="planout">계획표 내보내기</button></div></div>
 <div class="backup"><h2>🔄 업데이트<small id="updAt"></small></h2>
 <p class="addr">앱, 가게 정보, 기록 중에 골라 받아요.</p>
 <div class="acts"><button type="button" id="upd">업데이트 확인</button></div></div>
@@ -916,7 +928,7 @@ body :is(#rec,.editor) .ptrow .tpen svg{width:16px;height:16px}
 </section>
 </main>
 <button type="button" id="top" aria-label="맨 위로" hidden>↑</button>
-<nav id="nav"><button type="button" data-view="mapView">🗺️ 지도</button><button type="button" data-view="listView">🧁 가게</button><button type="button" data-view="recView">📒 기록</button><button type="button" data-view="moreView" aria-label="더보기">⋯</button></nav>
+<nav id="nav"><button type="button" data-view="mapView">🗺️ 지도</button><button type="button" data-view="listView">🧁 가게</button><button type="button" data-view="starView">🍅 토마토 픽</button><button type="button" data-view="moreView" aria-label="더보기">⋯</button></nav>
 <script>
 const KEY='a4a64f85c81fb9fca0e023b67101d14f',STORE='tomato-dessert';
 const AREAS={
@@ -1319,6 +1331,21 @@ function fitGroup(gl=ALL.filter(p=>inGroup(p)&&found[p.id])){
  if(gl.length===1)map.setLevel(4);
 }
 $('mapreset').onclick=()=>{closeTags();focused=null;fitGroup()};
+// 후기 별점 평균과 개수 (별점 없는 후기는 빼고 셈)
+const starAvg=id=>{const r=(data[id]?.reviews||[]).map(x=>x.stars).filter(n=>n>0);return r.length?{a:r.reduce((x,n)=>x+n,0)/r.length,n:r.length}:null};
+// 토마토 픽 탭: 후기에 별점을 남긴 가게를 별점 평균 높은 순으로 모아 보고, 기준 별점 이상만 골라 봄
+function drawStars(){
+ const min=data._starMin||0,box=$('stars');
+ const all=ALL.map(p=>({p,s:starAvg(p.id)})).filter(x=>x.s).sort((a,b)=>b.s.a-a.s.a||b.s.n-a.s.n||nameOf(a.p).localeCompare(nameOf(b.p),'ko'));
+ const rows=all.filter(x=>x.s.a>=min-1e-9);
+ const chips=el('div',{className:'schips'},...[[0,'전체'],[4,'★ 4 이상'],[4.5,'★ 4.5 이상'],[5,'★ 5']].map(([v,l])=>{const b=el('button',{type:'button',textContent:l,onclick:()=>{data._starMin=v||undefined;persist();drawStars();scrollTo(0,0)}});b.setAttribute('aria-pressed',min===v);return b}));
+ const list=el('ol',{},...rows.map(({p,s})=>{
+  const rv=[...(data[p.id]?.reviews||[])].reverse().find(r=>r.text?.trim());
+  const b=el('button',{type:'button',className:'sb',onclick:()=>goShop(p.id)},el('span',{className:'sn'},nameOf(p)||'이름을 모르는 가게'),...(rv?[el('span',{className:'st'},rv.text.trim().split('\n')[0])]:[]));
+  return el('li',{},el('span',{className:'sa'},'★ '+s.a.toFixed(1)),b);
+ }));
+ box.replaceChildren(el('h2',{className:'shead'},'🍅 토마토 픽'),el('p',{className:'sub'},'별점을 남긴 가게를 별점 높은 순으로 모았어요.'),chips,el('p',{className:'scount'},`별점을 남긴 가게 ${all.length}곳`+(min?` · ${rows.length}곳 표시`:'')),rows.length?list:el('p',{className:'none'},all.length?'이 별점 이상인 가게가 아직 없어요.':'후기에 별점을 남기면 여기에 모여요.'));
+}
 // 후기에 남긴 별점의 평균. 가게 카드와 지도 말풍선에서 같이 씀
 function fillAvg(box,id){
  const rs=(data[id]?.reviews||[]).map(r=>r.stars).filter(n=>n>0);
@@ -2751,7 +2778,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 // ── 뒤로 가기: 화면을 옮기기 전 모습을 쌓아 두고 하나씩 되돌림 ──
 const trail=[];
 let trailOn=false,trailBusy=false;
-const tabNow=()=>['mapView','listView','addView','recView','moreView'].find(v=>!$(v).hidden);
+const tabNow=()=>['mapView','listView','addView','starView','recView','moreView'].find(v=>!$(v).hidden);
 function mark(){
  if(!trailOn||trailBusy)return;
  trailBusy=true;setTimeout(()=>trailBusy=false);
@@ -2789,9 +2816,10 @@ function view(name){
  }
  if(isFull())fullMap(false);
  if(name!=='addView'){addGroup='';addPlan=null}
- for(const v of ['mapView','listView','addView','recView','moreView'])$(v).hidden=v!==name;
+ for(const v of ['mapView','listView','addView','starView','recView','moreView'])$(v).hidden=v!==name;
  if(name==='recView')renderRec();
- for(const b of $('nav').children)b.setAttribute('aria-pressed',b.dataset.view===(name==='addView'?'listView':name));
+ if(name==='starView')drawStars();
+ for(const b of $('nav').children)b.setAttribute('aria-pressed',b.dataset.view===(name==='addView'?'listView':name==='recView'?'moreView':name));
  document.querySelector('main').classList.toggle('home',name==='mapView');
  document.documentElement.style.setProperty('--navh',$('nav').offsetHeight+8+'px');
  if(name==='mapView'&&map){
@@ -2802,6 +2830,7 @@ function view(name){
  scrollTo(0,from===name?0:tabY[name]||0);
 }
 $('full').onclick=()=>fullMap(!isFull());
+$('recGo').onclick=()=>view('recView');
 // 오른쪽 위 연필: 어느 화면에서든 그룹 편집, 다시 누르면 저장하고 나감
 function editGroups(){
  if(gmode&&!$('listView').hidden){cancelGroups();return}
@@ -2991,6 +3020,11 @@ function renderRec(){
  const tabs=el('div',{className:'rtabs'},...[['plan','🧭 빵투어 계획'],['log','🧾 먹은 기록']].map(([k,l])=>{
   const b=btn(l,()=>{recState.sub=k;renderRec()});b.setAttribute('aria-pressed',recState.sub===k);return b}));
  $('rec').replaceChildren(tabs,folderBar(),...(recState.sub==='plan'?planView():logView()));
+ // 내보내기는 보고 있는 쪽 것만: 계획 → 계획표, 먹은 기록 → 영수증
+ const pl=recState.sub==='plan';
+ $('planout').hidden=!pl;$('rcpt').hidden=pl;
+ $('outTitle').textContent=pl?'🧭 계획표 내보내기':'🧾 영수증 만들기';
+ $('outDesc').textContent=pl?'빵투어 계획을 계획표로 저장해요.':'먹은 기록을 영수증으로 저장해요.';
 }
 // ── 폴더: 계획과 먹은 기록이 각각 따로 가짐 ──
 const fkey=()=>recState.sub==='plan'?'_pfolders':'_lfolders';
@@ -3725,7 +3759,7 @@ if(window.Android?.takeFresh?.()){
 let lastMap=last.m;
 function saveUI(){
  if(wiped)return;
- const tab=['mapView','listView','addView','recView','moreView'].find(v=>!$(v).hidden),c=tab==='mapView'&&map?.getCenter?.();
+ const tab=['mapView','listView','addView','starView','recView','moreView'].find(v=>!$(v).hidden),c=tab==='mapView'&&map?.getCenter?.();
  if(c)lastMap=[c.getLat(),c.getLng(),map.getLevel()];
  try{localStorage.setItem(UI,JSON.stringify({tab,y:scrollY,solo,group,q:$('menuq').value,pending,noteDraft,kw:$('kw').value,rec:recState,m:lastMap}))}catch(e){}
 }
@@ -3745,7 +3779,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/307;
+const PAGE=/*PAGE*/308;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4032,7 +4066,7 @@ async function restoreRecords(quiet){
   data[fk]=[...have,...(got[fk]||[]).filter(f=>used.has(f)&&!have.includes(f))];
  }
  persist();
- draw();if(!$('recView').hidden)renderRec();
+ draw();if(!$('recView').hidden)renderRec();if(!$('starView').hidden)drawStars();
  await say(`빵투어 계획 ${chosen._plans.length}개, 먹은 기록 ${chosen._logs.length}개를 불러왔어요.`);
 }
 // 내용이 같은지 볼 때는 폴더, 빈칸, 수량 1처럼 뜻이 없는 차이는 뺌
@@ -4380,7 +4414,7 @@ async function liveSync(){
   if(!liveDirty)liveDup.clear();
   liveFail=0;try{localStorage.setItem('tomato-live-at',Date.now())}catch(e){}liveStatus();
   if(changedHere){
-   draw(false);if(!$('recView').hidden)renderRec();
+   draw(false);if(!$('recView').hidden)renderRec();if(!$('starView').hidden)drawStars();
    // 새로 받은 가게는 위치까지 찾아 지도에 표시
    const ids=liveNew.splice(0);
    for(const id of ids){const p=shopById(id);if(p){delete found[id];if(p.found&&!data[id]?.info?.addr)found[id]=p.found;try{await locate(p)}catch(e){}}}

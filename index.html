@@ -3910,7 +3910,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/328;
+const PAGE=/*PAGE*/329;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4492,6 +4492,79 @@ function liveDedupe(){
  }
  return n;
 }
+// ── 한 폰을 기준으로 모두 맞추기 (한 번) ── 기준 폰이 doc.base를 올리면, 다른 폰은 가게 정보·후기·메모·그룹·계획·기록을 통째로 그 내용으로 바꿈.
+// 각자 폰 것(사진, 가봤어요, 대표 사진)은 그대로. 바꾸기 전 모습은 자동 백업됨
+async function liveRebase(){
+ const tok=liveTok(),pw=livePw();
+ for(let i=0;i<4;i++){
+  const got=await liveGet(tok,pw);if(got.doc.base)return false;
+  if(liveDedupe())persist2();
+  // 시계가 조금 다른 폰이 있어도 이번 것이 가장 새것이 되게 함
+  let t=Date.now();for(const x of [...Object.values(got.doc.items),got.doc.rec])if(x?.t>=t)t=x.t+1;
+  const items={},L={h:{},t:{}},local=liveItems();
+  for(const [k,v] of local){items[k]={t,v:structuredClone(liveClean(v))};L.h[k]=liveHash(v);L.t[k]=t}
+  const mt={};for(const p of everyShop())if(data[p.id]?._mt)mt[p.id]=data[p.id]._mt;
+  const base={id:t,rm:data._removed||[],pg:data._purged||[],ld:data._ldel||[],mt};
+  try{await livePut(tok,pw,got.sha,{items,rec:items[RECKEY],base})}catch(e){if(e.status===409||e.status===422)continue;throw e}
+  data._live=L;data._base=t;delete data.undefined;persist2();liveSha=null;return true;
+ }
+ throw new Error('busy');
+}
+function liveAdopt(doc){
+ autoBackup();
+ const it=doc.items,B=doc.base,on=k=>it[k]&&!it[k].del&&it[k].v!=null,ids=c=>Object.keys(it).filter(k=>k.startsWith(c+':')&&on(k)).map(k=>k.slice(2));
+ const had=new Set((data._added||[]).map(a=>a.id)),info={};
+ data._added=ids('a').map(id=>{info[id]=it['a:'+id].v.d||{};if(!had.has(id))liveNew.push(id);return structuredClone(it['a:'+id].v.s)});
+ for(const id of ids('i'))info[id]=it['i:'+id].v;
+ const real=new Set(everyShop().map(p=>p.id));
+ for(const id of new Set([...Object.keys(data).filter(k=>!k.startsWith('_')),...real])){
+  if(!real.has(id)){delete data[id];continue}
+  const x={...data[id]};for(const f of [...LSHOP,'memo'])delete x[f];
+  for(const f of LSHOP)if(info[id]?.[f]!=null)x[f]=structuredClone(info[id][f]);
+  if(on('m:'+id))x.memo=it['m:'+id].v;
+  data[id]=x;
+  if(on('r:'+id))liveApply('r:'+id,it['r:'+id]);else delete x.reviews;
+  const y=data[id];if(B.mt?.[id])y._mt=B.mt[id];else delete y._mt;
+  if(!Object.keys(y).length)delete data[id];
+ }
+ const lists={_removed:B.rm,_purged:B.pg,_ldel:B.ld};
+ for(const k in lists)data[k]=(lists[k]||[]).filter(id=>real.has(id));
+ // 기준을 올린 뒤에 지우거나 되살린 가게
+ for(const k of Object.keys(it))if(k.startsWith('x:')){
+  const id=k.slice(2);if(!real.has(id))continue;
+  for(const n of ['_removed','_ldel']){data[n]=data[n].filter(i=>i!==id);if(on(k))data[n].push(id)}
+  if(!on(k))data._purged=data._purged.filter(i=>i!==id);
+ }
+ data._groups=on('g:list')?[...it['g:list'].v]:[];
+ const rec=[doc.rec,it[RECKEY]].filter(x=>x?.v).sort((a,b)=>b.t-a.t)[0];if(rec)liveApply(RECKEY,rec);
+ delete data.undefined;
+ // 앱에 들어 있는 가게 목록(SHARED)이 지운 가게나 예전 내용을 다시 채워 넣지 않게, 이미 다 받은 것으로 표시
+ const S=SHARED;if(S){
+  data._seen=[...new Set([...(S.added||[]).map(a=>a.id),...Object.keys(S.shops||{})])];
+  data._sync=Object.fromEntries(Object.entries(S.shops||{}).map(([id,s])=>[id,Object.fromEntries(Object.entries(s).map(([f,v])=>[f,canon(v)]))]));
+  for(const [id,m] of Object.entries(S.memo||{}))if(!blank(m))(data._sync[id]||(data._sync[id]={})).memo=canon(m);
+  data._dropped=[...(S.removed||[])];data._gdone=[...(S.gcut||[])];if(S.groups)data._gorder=JSON.stringify(S.groups);
+ }
+ const L=data._live={h:{},t:{}};
+ for(const [k,v] of liveItems()){L.h[k]=liveHash(v);L.t[k]=(k===RECKEY?rec:it[k])?.t||0}
+ data._base=B.id;persist2();
+}
+// 앱 주인 폰(GitHub 키가 있는 폰)에서 딱 한 번 물어봄
+async function baseAsk(){
+ if(!liveOn()||!lget(TOKEN)||data._base)return;
+ if($('splash')||liveBusy||liveEditing()||document.hidden){setTimeout(baseAsk,1500);return}
+ try{if((await liveGet(liveTok(),livePw())).doc.base){liveSync();return}}catch(e){setTimeout(baseAsk,30000);return}
+ if(liveEditing()){setTimeout(baseAsk,1500);return}
+ const n=ALL.length,msg=`이 폰의 내용으로 모든 폰을 맞출까요?\n\n가게 ${n}곳 · 계획 ${(data._plans||[]).length}개 · 먹은 기록 ${(data._logs||[]).length}개\n\n다른 폰에만 있던 건 모두 사라져요.\n이 폰이 내 폰일 때만 눌러 주세요.`;
+ if(!await ask(msg,'이 폰으로 맞추기','아니요'))return
+ const w=busy('모든 폰을 맞추는 중이에요…',40000);
+ for(let i=0;i<60&&liveBusy;i++)await new Promise(r=>setTimeout(r,250));
+ liveBusy=true;let ok=null;
+ try{ok=await liveRebase()}catch(e){}finally{liveBusy=false}
+ w.close();
+ await say(ok?'맞췄어요. 다른 폰은 업데이트하고 앱을 열면 똑같이 바뀌어요.':ok===false?'이미 다른 폰을 기준으로 맞춰져 있어요.':'맞추지 못했어요. 인터넷을 확인하고 앱을 다시 열어 주세요.');
+ liveSoon();
+}
 let liveBusy=false,liveSha=null,liveTimer=0,liveDirty=false;
 async function liveSync(){
  if(!liveOn())return;
@@ -4513,6 +4586,10 @@ async function liveSync(){
    }
    got=await liveGet(tok,pw);
    const doc=got.doc,items=doc.items,edit=liveEditing();
+   if(doc.base&&data._base!==doc.base.id){
+    if(edit){liveDirty=true;break}
+    liveAdopt(doc);changedHere=true;liveSha=null;continue;
+   }
    let push=false,pulled=false;
    const keys=new Set([...local.keys(),...Object.keys(items),...Object.keys(L.h)]);
    // 안전장치: 가게(a:)는 지움을 주고받지 않음. 한 번에 4개 넘게 지워지는 건 사고로 보고 막음
@@ -4611,8 +4688,11 @@ async function liveSetup(){
  if(!pw)return;
  if(pw.length<8){await say('8자 이상으로 정해 주세요.');return}
  const w=busy('확인하는 중이에요…',30000);
- try{await liveGet(tok,pw)}
+ let first;
+ try{first=await liveGet(tok,pw)}
  catch(e){w.close();await say(e.status==='pw'?'비밀번호가 다른 폰과 달라요.':e.status===401||e.status===403||e.status===404?'GitHub 키가 맞지 않거나 권한이 없어요.':'연결하지 못했어요. 인터넷을 확인해 주세요.');return}
+ // 기준이 정해져 있으면 켜는 순간 이 폰 내용이 통째로 바뀌므로 먼저 알림
+ if(first.doc.base&&data._base!==first.doc.base.id){w.close();if(!await ask('켜면 이 폰의 가게 정보와 기록이\n함께 쓰는 내용으로 모두 바뀌어요.\n이 폰에만 있던 건 사라져요.','켜기'))return}
  try{if(!lget(TOKEN))localStorage.setItem(LIVETOKEN,tok);localStorage.setItem(LIVEPW,pw)}catch(e){}
  data._live={h:{},t:{}};persist2();liveSha=null;
  await liveSync();w.close();liveStatus();
@@ -4646,7 +4726,7 @@ $('liveNow').onclick=async()=>{
 liveStatus();
 setInterval(()=>{if(!document.hidden)liveSync()},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveSync()});
-setTimeout(liveSync,2500);
+setTimeout(liveSync,2500);setTimeout(baseAsk,6000);
 // 배경음악: GitHub의 bgm.mp3를 한 번 받아 폰에 저장해 두고 반복 재생. 화면을 한 번 눌러야 시작되는 폰 규칙 때문에 첫 터치에 시작함
 const BGMURL=SOURCE+'bgm.mp3?v=3';
 let bgmAudio=null,bgmOk=false,bgmOff=false,bgmVol=.5;

@@ -3910,7 +3910,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/330;
+const PAGE=/*PAGE*/331;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4119,15 +4119,17 @@ function buildShared(prev){
   shops[id]=o;
  }
  for(const id of ids)if(data[id]?.memo?.trim())memo[id]=data[id].memo;
+ // 웹 링크에서 별점 탭이 보이도록 후기·별점도 같이 올림. 사진은 빼고
+ const reviews={};for(const id of ids)if(data[id]?.reviews?.length)reviews[id]=liveClean(data[id].reviews);
  const alive=new Set([...added.map(a=>a.id),...BASE.map(p=>p.id).filter(id=>!gone.has(id))]);
  const removed=[...new Set([...(prev?.removed||[]),...gone,...(data._gone||[])])].filter(id=>!alive.has(id)).sort();
  const mine=groups(),gcut=[...new Set([...(prev?.gcut||[]),...(prev?.groups||[]),...Object.values(prev?.shops||{}).flatMap(o=>[o.group,...(o.also||[])]),...(data._gcut||[]),...PAST_GROUPS])].filter(g=>g&&!mine.includes(g)).sort();
- return {added,shops,old:prev?.old||{},memo,removed,groups:[...mine],gcut};
+ return {added,shops,old:prev?.old||{},memo,reviews,removed,groups:[...mine],gcut};
 }
 // 그룹 목록을 함께 올리기 전에 지우거나 이름을 바꾼 그룹
 const PAST_GROUPS=['고속터미널','대전'];
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==''&&v[k]!=null).map(k=>[k,stable(v[k])])):v;
-const sameShared=(a,b)=>JSON.stringify(stable({a:a?.added,s:a?.shops,m:a?.memo,r:a?.removed||[],g:a?.groups,c:a?.gcut}))===JSON.stringify(stable({a:b?.added,s:b?.shops,m:b?.memo,r:b?.removed||[],g:b?.groups,c:b?.gcut}));
+const sameShared=(a,b)=>JSON.stringify(stable({a:a?.added,s:a?.shops,m:a?.memo,v:a?.reviews||{},r:a?.removed||[],g:a?.groups,c:a?.gcut}))===JSON.stringify(stable({a:b?.added,s:b?.shops,m:b?.memo,v:b?.reviews||{},r:b?.removed||[],g:b?.groups,c:b?.gcut}));
 function askSecret(msg,hint,ok='저장'){
  return new Promise(res=>{
   const i=el('input',{type:'password',placeholder:hint});i.setAttribute('aria-label',hint);
@@ -4251,6 +4253,7 @@ function shareChanges(prev,next){
   what=what.map(f=>F[f]);
   if(old.has(id)&&now.has(id)&&norm(old.get(id))!==norm(now.get(id)))what.push('위치');
   if(norm(prev.memo?.[id])!==norm(next.memo[id]))what.push('메모');
+  if(norm(prev.reviews?.[id])!==norm(next.reviews?.[id]))what.push('후기');
   if(what.length)changed.push(`${name(id)} : ${what.join(', ')}`);
  }
  const cut=(next.gcut||[]).filter(g=>!(prev.gcut||[]).includes(g)).map(g=>`'${g}' 삭제`);
@@ -4711,6 +4714,20 @@ function rescueShops(){
  data._rescued=2;persist2();return n;
 }
 try{rescueShops()}catch(e){}
+// 웹 링크로 볼 때만: 올려 둔 후기·별점을 채움. 보는 사람이 그 브라우저에서 직접 쓴 후기는 그대로 둠
+function webReviews(){
+ if(window.Android||livePw())return;
+ const R=SHARED?.reviews||{},base=data._rvb||{};let n=0;
+ for(const id of new Set([...Object.keys(R),...Object.keys(base)])){
+  const cur=data[id]?.reviews,now=JSON.stringify(R[id]||null);
+  if(cur?.length&&JSON.stringify(cur)!==base[id])continue;
+  if(base[id]===now)continue;
+  const x={...data[id]};if(R[id])x.reviews=structuredClone(R[id]);else delete x.reviews;
+  data[id]=x;if(R[id])base[id]=now;else delete base[id];n++;
+ }
+ if(n){data._rvb=base;persist2();draw(false);if(!$('starView').hidden)drawStars()}
+}
+try{webReviews()}catch(e){}
 $('live').onclick=liveSetup;
 $('liveNow').onclick=async()=>{
  const b=$('liveNow');if(b.disabled)return;

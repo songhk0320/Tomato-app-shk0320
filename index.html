@@ -488,7 +488,7 @@ body :is(#rec,.editor) .item button.rs{padding:3px 7px}
 #nav{grid-template-columns:repeat(4,1fr)}
 #stars .shead{margin:2px 0 2px}#stars .sub{margin:0 0 10px;color:var(--sub);font-size:13px}
 #stars .schips{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px}#stars .schips button{padding:7px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font-size:14px}#stars .schips button[aria-pressed=true]{background:var(--tomato);border-color:var(--tomato);color:#fff}
-#stars .scount{margin:0 2px 8px;color:var(--sub);font-size:13px}#stars ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}#stars li{display:flex;align-items:center;gap:10px;padding:11px 12px;border:2px solid #efb0a4;border-radius:14px;background:var(--card);box-shadow:0 2px 10px #c0392b17}#stars li .sb{flex:1;min-width:0;text-align:left;border:0;background:none;padding:0}#stars li .sn{display:block;font-size:16px;color:var(--ink);overflow-wrap:anywhere;word-break:keep-all}#stars li .st{display:block;margin-top:2px;font-size:12.5px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#stars li .sa{flex:none;min-width:54px;font-size:17px;font-weight:800;color:#e59a00}#stars .none{padding:30px 10px;text-align:center;color:var(--sub)}
+#stars .scount{margin:0 2px 8px;color:var(--sub);font-size:13px}#stars ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}#stars li{box-sizing:border-box;min-width:0;display:flex;align-items:center;gap:10px;padding:11px 12px;border:2px solid #efb0a4;border-radius:14px;background:var(--card);box-shadow:0 2px 10px #c0392b17}#stars li .sb{flex:1;min-width:0;text-align:left;border:0;background:none;padding:0}#stars li .sn{display:block;font-size:16px;color:var(--ink);overflow-wrap:anywhere;word-break:keep-all}#stars li .st{display:block;margin-top:2px;font-size:12.5px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#stars li .sa{flex:none;min-width:54px;font-size:17px;font-weight:800;color:#e59a00}#stars .none{padding:30px 10px;text-align:center;color:var(--sub)}
 #listView>.mini #addShop{margin-right:auto;min-height:0;padding:5px 12px;font-size:12px;line-height:18px;border-radius:999px;color:var(--ink)}
 .fbar{display:flex;align-items:center;gap:4px;margin-bottom:10px}
 .fchips{display:flex;gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
@@ -3779,7 +3779,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/308;
+const PAGE=/*PAGE*/309;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

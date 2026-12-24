@@ -3910,7 +3910,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/327;
+const PAGE=/*PAGE*/328;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4518,25 +4518,28 @@ async function liveSync(){
    // 안전장치: 가게(a:)는 지움을 주고받지 않음. 한 번에 4개 넘게 지워지는 건 사고로 보고 막음
    liveXN=0;let dels=0;for(const key of keys){const has=local.has(key),r0=items[key];if(liveDup.has(key))continue;if((!has&&key in L.h)||(r0?.del&&has))dels++}
    const brake=dels>3;
+   // 계획·기록·폴더 묶음. 옛 버전 앱이 items 안의 묶음을 지워 버리므로 doc.rec에 따로 두고 이쪽을 기준으로 씀 (items에도 같이 올려 v317~327과도 맞춤)
+   {
+    const lv=local.get(RECKEY),lh=liveHash(lv),old=items[RECKEY],recs=[doc.rec,old].filter(x=>x?.v&&Array.isArray(x.v.p)&&Array.isArray(x.v.l)).sort((a,b)=>b.t-a.t),r=recs[0];
+    const empty=!lv.p.length&&!lv.l.length&&!lv.pf.length&&!lv.lf.length;
+    // 옛 버전을 거친 폰은 묶음을 잘못 받아 둔 흔적(data.undefined)이 있음. 그런 폰은 처음 맞추는 폰으로 봄
+    const known=RECKEY in L.h&&!('undefined' in data);
+    const put=()=>{const x={t:Math.max(now,(r?.t||0)+1),v:structuredClone(liveClean(lv))};doc.rec=x;items[RECKEY]=x;L.h[RECKEY]=lh;L.t[RECKEY]=x.t;delete data.undefined;push=true};
+    const take=()=>{
+     if(edit){liveDirty=true;return}
+     if(!known&&!empty&&liveHash(r.v)!==lh)autoBackup();
+     if(liveApply(RECKEY,r)){delete data.undefined;pulled=true;L.h[RECKEY]=liveHash(r.v);L.t[RECKEY]=r.t}
+    };
+    if(!r){if(!empty&&(known||lget(TOKEN)))put()}
+    else if(!known)take();
+    else if(L.h[RECKEY]!==lh)put();
+    else if(r.t>(L.t[RECKEY]||0))take();
+    else if(!doc.rec&&r===old){doc.rec=old;push=true}
+   }
    for(const key of keys){
     // 예전 방식(계획·기록 하나씩)으로 올라간 것은 더 보지 않음
     if(key[0]==='p'||key[0]==='l')continue;
-    if(key===RECKEY){
-     const lv=local.get(key),lh=liveHash(lv),known=key in L.h,r=items[key];
-     const empty=!lv.p.length&&!lv.l.length&&!lv.pf.length&&!lv.lf.length;
-     if(!known){
-      // 처음: 올려 둔 게 있으면 그걸로 통째로 바뀜(바꾸기 전 모습은 자동 백업). 없으면 앱 주인 폰만 처음 한 번 올림
-      if(r&&r.v){if(edit){liveDirty=true;continue}if(!empty)autoBackup();if(liveApply(key,r)){pulled=true;L.h[key]=liveHash(r.v);L.t[key]=r.t}}
-      else if(!empty&&lget(TOKEN)){items[key]={t:now,v:liveClean(lv)};L.h[key]=lh;L.t[key]=now;push=true}
-      continue;
-     }
-     if(L.h[key]!==lh){items[key]={t:now,v:liveClean(lv)};L.h[key]=lh;L.t[key]=now;push=true}
-     else if(r&&r.v&&r.t>(L.t[key]||0)){
-      if(edit){liveDirty=true;continue}
-      if(liveApply(key,r)){pulled=true;L.h[key]=liveHash(r.v);L.t[key]=r.t}
-     }
-     continue;
-    }
+    if(key===RECKEY)continue;
     const has=local.has(key),lv=local.get(key),known=key in L.h;
     if(key[0]==='a'&&((!has&&known)||items[key]?.del)){if(!has&&known)L.h[key]=L.h[key];continue}
     if(brake&&!liveDup.has(key)&&((!has&&known)||(items[key]?.del&&has)))continue;

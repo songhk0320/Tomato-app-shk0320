@@ -500,9 +500,9 @@ body :is(#rec,.editor) .item button.rs{padding:3px 7px}
 #stars .schips{display:flex;gap:5px;flex-wrap:wrap;margin:0}#stars .schips button{min-height:0;padding:4px 10px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font-size:13px;line-height:1.3}
 #stars .selwrap{flex:none;max-width:38%;min-width:0}#stars .schips button[aria-pressed=true]{background:var(--tomato);border-color:var(--tomato);color:#fff;font-weight:700}
 #stars .sreg{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:13px;line-height:1.3;padding:4px 24px 4px 10px;color:var(--ink)}#stars .sreg.on{border-color:var(--tomato);color:var(--tomato);font-weight:700}#stars .kinds{flex-wrap:nowrap}#stars .kinds button{white-space:nowrap}
-#stars .stype{display:block;box-sizing:border-box;width:100%;text-align:center;margin-top:3px;padding:1px 0;border-radius:999px;font-size:11.5px;font-weight:700;line-height:1.35;white-space:nowrap;background:#fde5df;color:#c0392b}#stars .stype.meal{background:#e3f1e6;color:#2f7a45}#stars .stype.etc{background:#ececec;color:#666}
+#stars .stype{display:block;align-self:flex-start;box-sizing:border-box;margin-top:3px;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;line-height:1.3;white-space:nowrap;background:#f6ece8;color:var(--sub)}
 #stars .backup{margin:22px 0 6px;padding:16px 2px 4px;border-top:2px dashed #e6b9ae}#stars .backup h2{margin:0 0 6px;font-size:15px;color:var(--sub)}#stars .backup .addr{margin:0 0 12px}#stars .backup .acts{margin:0}
-#stars .scount{margin:0 2px 8px;color:var(--sub);font-size:13px}#stars .slist{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}#stars .sband{margin:12px 2px 0;font-size:15px;color:#c98600;display:flex;align-items:baseline;gap:4px}#stars .sband:first-child{margin-top:2px}#stars .sband small{font-size:12.5px;font-weight:600;color:var(--sub)}#stars .sitem{box-sizing:border-box;min-width:0;display:flex;align-items:center;gap:12px;padding:11px 12px 11px 9px;border:2px solid #efb0a4;border-radius:14px;background:var(--card);box-shadow:0 2px 10px #c0392b17}#stars .sitem .sb{flex:1;min-width:0;text-align:left;border:0;background:none;padding:0}#stars .sitem .sn{display:block;font-size:16px;color:var(--ink);overflow-wrap:anywhere;word-break:keep-all}#stars .sitem .st{display:block;margin-top:2px;font-size:12.5px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#stars .sitem .sa{flex:none;width:68px;display:flex;flex-direction:column;align-items:flex-start;font-size:17px;font-weight:800;color:#e59a00}#stars .sitem .sa b{font-weight:800}#stars .none{padding:30px 10px;text-align:center;color:var(--sub)}
+#stars .scount{margin:0 2px 8px;color:var(--sub);font-size:13px}#stars .slist{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}#stars .sband{margin:12px 2px 0;font-size:15px;color:#c98600;display:flex;align-items:baseline;gap:4px}#stars .sband:first-child{margin-top:2px}#stars .sband small{font-size:12.5px;font-weight:600;color:var(--sub)}#stars .sitem{box-sizing:border-box;min-width:0;display:flex;align-items:center;gap:12px;padding:11px 12px 11px 9px;border:2px solid #efb0a4;border-radius:14px;background:var(--card);box-shadow:0 2px 10px #c0392b17}#stars .sitem .sb{flex:1;min-width:0;text-align:left;border:0;background:none;padding:0}#stars .sitem .sn{display:block;font-size:16px;color:var(--ink);overflow-wrap:anywhere;word-break:keep-all}#stars .sitem .st{display:block;margin-top:2px;font-size:12.5px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#stars .sitem .sa{flex:none;width:66px;display:flex;flex-direction:column;align-items:flex-start;font-size:17px;font-weight:800;color:#e59a00}#stars .sitem .sa b{font-weight:800}#stars .none{padding:30px 10px;text-align:center;color:var(--sub)}
 #listView>.mini #addShop{margin-right:auto;min-height:0;padding:5px 12px;font-size:12px;line-height:18px;border-radius:999px;color:var(--ink)}
 .fbar{display:flex;align-items:center;gap:4px;margin-bottom:10px}
 .fchips{display:flex;gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
@@ -1370,7 +1370,7 @@ function drawStars(){
   const bd=band(s.a),head=bd!==lastBand?[el('h3',{className:'sband'},BL[bd],el('small',{},` ${rows.filter(x=>band(x.s.a)===bd).length}곳`))]:[];lastBand=bd;
   const rv=[...(data[p.id]?.reviews||[])].reverse().find(r=>r.text?.trim());
   const b=el('button',{type:'button',className:'sb',onclick:()=>goShop(p.id)},el('span',{className:'sn'},nameOf(p)||'이름을 모르는 가게'),...(rv?[el('span',{className:'st'},rv.text.trim().split('\n')[0])]:[]));
-  return [...head,el('div',{className:'sitem'},el('span',{className:'sa'},el('b',{},'★ '+s.a.toFixed(1)),el('span',{className:'stype '+typeOf(p.id)},TYPES.find(t=>t[0]===typeOf(p.id))[1].replace(/^\S+\s/,''))),b)];
+  return [...head,el('div',{className:'sitem'},el('span',{className:'sa'},el('b',{},'★ '+s.a.toFixed(1)),el('span',{className:'stype '+typeOf(p.id)},TYPES.find(t=>t[0]===typeOf(p.id))[1])),b)];
  }));
  // 내보내기: 별도 창에서 지역·종류·별점을 고름
  const out=el('div',{className:'backup'},el('h2',{},'🍽️ 맛집 리스트 내보내기'),el('p',{className:'addr'},'지역·종류·별점을 골라 이미지나 PDF로 저장해요.'),el('div',{className:'acts'},btn('맛집 리스트 만들기',()=>picksForm(rated,{kind,reg,min}))));
@@ -3909,7 +3909,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/320;
+const PAGE=/*PAGE*/321;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

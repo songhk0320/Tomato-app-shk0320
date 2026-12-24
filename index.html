@@ -1352,7 +1352,7 @@ function drawStars(){
  const min=[3,4,5].includes(data._starMin)?data._starMin:0,box=$('stars');
  const KT=TYPES.filter(t=>t[0]!=='etc'),kind=KT.some(t=>t[0]===data._starKind)?data._starKind:'';
  const band0=a=>a>=4.995?5:a>=4?4:a>=3?3:2;
- const rated=ALL.map(p=>({p,s:starAvg(p.id)})).filter(x=>x.s).sort((a,b)=>band0(b.s.a)-band0(a.s.a)||nameOf(a.p).localeCompare(nameOf(b.p),'ko'));
+ const rated=ALL.map(p=>({p,s:starAvg(p.id)})).filter(x=>x.s).sort((a,b)=>band0(b.s.a)-band0(a.s.a)||b.s.a.toFixed(1)-a.s.a.toFixed(1)||nameOf(a.p).localeCompare(nameOf(b.p),'ko'));
  const reg=groups().includes(data._starReg)?data._starReg:'';
  const all=rated.filter(x=>(!kind||typeOf(x.p.id)===kind)&&(!reg||inG(x.p.id,reg)));
  const rows=all.filter(x=>x.s.a>=min-1e-9);
@@ -3768,7 +3768,7 @@ function drawPicks(rows,title,sub,logo){
  add(14);
  const band=a=>a>=4.995?5:a>=4?4:a>=3?3:2,BL={5:'★ 5점',4:'★ 4점대',3:'★ 3점대',2:'★ 2점대 이하'};
  let last=0;
- rows=[...rows].sort((x,y)=>band(y.s.a)-band(x.s.a)||nameOf(x.p).localeCompare(nameOf(y.p),'ko'));
+ rows=[...rows].sort((x,y)=>band(y.s.a)-band(x.s.a)||y.s.a.toFixed(1)-x.s.a.toFixed(1)||nameOf(x.p).localeCompare(nameOf(y.p),'ko'));
  for(const {p,s:st} of rows){
   const bd=band(st.a);
   if(bd!==last){last=bd;const n=rows.filter(x=>band(x.s.a)===bd).length;add(58,y=>{text(BL[bd],L+4,y+40,30,'#c98600');g.font=font(22);const w=g.measureText(BL[bd]).width;text(`${n}곳`,L+4+w*1.35+10,y+40,22,'#8a6a62')})}
@@ -3910,7 +3910,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/326;
+const PAGE=/*PAGE*/327;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

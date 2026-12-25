@@ -2936,7 +2936,7 @@ function jumpToHit(input){
  input.blur();
  // 키보드의 검색 버튼: 가게 탭에서 결과를 모두 접힌 채로 보여 줌
  if(!menuq||!shown().length)return;
- // 지도 탭: 가게 탭으로 넘어가지 않고 그 자리로 지도를 옮겨 말풍선을 띄움
+ // 지도 탭: 가게 탭으로 넘어가지 않고 그 자리로 지도를 옮김. 말풍선은 한 곳일 때와 가게 이름으로 찾았을 때만 띄움
  if(tabNow()==='mapView'){
   const hit=shown().filter(p=>found[p.id]);
   if(!hit.length){say(map?'지도에서 위치를 못 찾은 가게예요.':'지도에 연결된 뒤에 눌러 주세요.');return}
@@ -2945,7 +2945,9 @@ function jumpToHit(input){
   if(hit.some(p=>!passes(p))){picked.kind=picked.time='';paintFilter()}
   const bd=new kakao.maps.LatLngBounds();hit.forEach(p=>bd.extend(new kakao.maps.LatLng(found[p.id].y,found[p.id].x)));
   map.setBounds(bd,58,48,40,32);
-  setTimeout(()=>pins.find(o=>o.shopId===first.id)?.show(),250);
+  // 메뉴·메모로 찾아 여러 곳이 나오면 어느 한 곳만 말풍선이 뜨지 않게 함
+  closeTags();
+  if(hit.every(p=>norm(nameOf(p)).includes(menuq)))setTimeout(()=>pins.find(o=>o.shopId===first.id)?.show(),250);
   return;
  }
  solo=null;gmode=null;draw(false);scrollTo(0,0);
@@ -3065,13 +3067,13 @@ function pickShop({multi,taken=[],day,done,again,add,typed}){
 const pickButton=(text,onclick)=>el('button',{type:'button',className:'pbtn',onclick},el('span',{},text),el('i',{className:'chev'}));
 const small2=(label,onclick,name)=>{const b=el('button',{type:'button',className:'rs',textContent:label,onclick});if(name)b.setAttribute('aria-label',name);return b};
 function renderRec(){
- const tabs=el('div',{className:'rtabs'},...[['plan','🧭 빵투어 계획'],['log','🧾 먹은 기록']].map(([k,l])=>{
+ const tabs=el('div',{className:'rtabs'},...[['plan','🕒 빵투어 계획'],['log','🧾 먹은 기록']].map(([k,l])=>{
   const b=btn(l,()=>{recState.sub=k;renderRec()});b.setAttribute('aria-pressed',recState.sub===k);return b}));
  $('rec').replaceChildren(tabs,folderBar(),...(recState.sub==='plan'?planView():logView()));
  // 내보내기는 보고 있는 쪽 것만: 계획 → 계획표, 먹은 기록 → 영수증
  const pl=recState.sub==='plan';
  $('planout').hidden=!pl;$('rcpt').hidden=pl;
- $('outTitle').textContent=pl?'🧭 계획표 내보내기':'🧾 영수증 만들기';
+ $('outTitle').textContent=pl?'🕒 계획표 내보내기':'🧾 영수증 만들기';
  $('outDesc').textContent=pl?'빵투어 계획을 계획표로 저장해요.':'먹은 기록을 영수증으로 저장해요.';
 }
 // ── 폴더: 계획과 먹은 기록이 각각 따로 가짐 ──
@@ -3496,7 +3498,7 @@ function logView(){
  let top=null;
  if(form){if(!inPlace)top=logForm(form)}
  else{
-  const add=btn('＋ 기록 추가',()=>openForm({...newForm(),folder:curFolder()||undefined})),load=btn('🧭 계획 불러오기',loadPlan);
+  const add=btn('＋ 기록 추가',()=>openForm({...newForm(),folder:curFolder()||undefined})),load=btn('🕒 계획 불러오기',loadPlan);
   add.className=load.className='radd';top=el('div',{className:'raddrow'},add,load);
  }
  const out=top?[head,top]:[head];let last='';
@@ -3862,7 +3864,7 @@ function logForm(f){
  const totalBox=el('b',{className:'rtotal'}),paint=()=>totalBox.textContent='합계 '+money(sum(all()));
  const msg=el('p',{className:'addr'});msg.setAttribute('role','status');
  const box=el('div',{className:'rcard rform'},el('div',{className:'rrow frow'},folderButton(f,k=>{f.folder=k;renderRec()}),dateInput(f.date,v=>{f.date=v||today8()})));
- const load=btn('🧭 빵투어 계획 불러오기',loadPlan);load.className='radd';box.append(load);
+ const load=btn('🕒 빵투어 계획 불러오기',loadPlan);load.className='radd';box.append(load);
  f.visits.forEach((v,j)=>{
   // 등록하지 않은 가게는 이름을 바로 적음
   let head;
@@ -3928,7 +3930,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/337;
+const PAGE=/*PAGE*/338;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

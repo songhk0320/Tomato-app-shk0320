@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta name="color-scheme" content="only light">
+<meta name="color-scheme" content="light dark">
 <title>토마토의 맛집 표류기</title>
 <style>
 /* 브라우저 다크모드가 색을 마음대로 뒤집지 않게 */
 :root{color-scheme:only light}
+/* 삼성 인터넷은 only light를 무시함. '다크모드를 직접 처리하는 사이트'라고 알려 주면 손대지 않는 경우가 있어, 같은 밝은 색을 다크 규칙으로도 둠 */
+@media (prefers-color-scheme:dark){:root{color-scheme:only light}html,body{background-color:#fff3ec;color:#38241f}}
 @font-face{font-family:Pretendard;font-weight:700;src:url('Pretendard-Bold.woff2') format('woff2')}
 :root{--bg:#f6f7f5;--card:#fff;--ink:#23302b;--sub:#66746e;--tomato:#d8432f;--meal:#d8432f;--done:#2f7d5b;--etc:#d8432f;--line:#d9e0dc}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
@@ -3995,7 +3997,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/348;
+const PAGE=/*PAGE*/349;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

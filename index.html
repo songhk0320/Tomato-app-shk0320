@@ -903,6 +903,12 @@ body :is(#rec,.editor) .ptrow .tpen svg{width:16px;height:16px}
 :is(#map,.rmap,.mmap) .mark .pin.go.rest:not(.mix) .ord,:is(#map,.rmap,.mmap) .mark .pin.go.ended:not(.mix) .ord{background:#7d827f}
 :is(#map,.rmap,.mmap) .mark .pin.go.rest::before,:is(#map,.rmap,.mmap) .mark .pin.go.ended::before{left:auto;right:-12px}
 :is(#map,.rmap,.mmap) .mark .pin.go>.mmore{margin-left:-4px}
+/* 가게 추가: 등록 버튼 세 개가 카드 폭 안에 들어가게 */
+#results,#trash{grid-template-columns:minmax(0,1fr)}
+#results>li,#manual{min-width:0}
+#results .acts,.acts.kinds3{gap:6px;flex-wrap:wrap}
+#results .acts>button,#manual .acts.kinds3>button{flex:1 1 auto;min-width:0;padding-left:5px;padding-right:5px;font-size:13.5px;white-space:nowrap}
+#results .acts>button:disabled{flex:none;padding-left:14px;padding-right:14px}
 </style>
 </head>
 <body>
@@ -2597,7 +2603,7 @@ function showManual(name='',address='',open=false){
   register(spot,type,ad);
  };
  box.replaceChildren(el('div',{className:'form manual'},el('b',{},'직접 등록'),field(n),field(a),
-  el('div',{className:'acts'},...TYPES.map(([k,l])=>el('button',{type:'button',onclick:()=>add(k)},`${l} 등록`))),msg));
+  el('div',{className:'acts kinds3'},...TYPES.map(([k,l])=>el('button',{type:'button',onclick:()=>add(k)},`${l} 등록`))),msg));
 }
 const hideManual=()=>{$('manual').hidden=true;$('manual').replaceChildren()};
 function drawResults(){
@@ -2649,7 +2655,7 @@ async function findShop(text){
  const k=roadKey(address),same=x=>k&&roadKey(x.road_address_name)===k;
  if(run!==findRun)return;
  hits=[...r.filter(same),...r.filter(x=>!same(x))].slice(0,8);drawResults();
- $('findmsg').textContent=!hits.length?`'${name}' 검색 결과가 없어요.`:same(hits[0])?'주소가 같은 가게를 맨 위에 올렸어요. 확인하고 빵·디저트·식당·기타 중 하나로 등록해 주세요.':'디저트·식당·기타 중 하나로 등록하세요.';
+ $('findmsg').textContent=!hits.length?`'${name}' 검색 결과가 없어요.`:same(hits[0])?'주소가 같은 가게를 맨 위에 올렸어요. 확인하고 빵·디저트·식당·기타 중 하나로 등록해 주세요.':'빵·디저트·식당·기타 중 하나로 등록하세요.';
  // 검색어가 주소처럼 생겼으면 주소 칸에 넣어 줌
  const isAddr=!address&&/(로|길|동)\s?\d/.test(name);
  showManual(isAddr?'':name,isAddr?name:address,!hits.length);
@@ -3978,7 +3984,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/344;
+const PAGE=/*PAGE*/345;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

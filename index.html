@@ -1047,6 +1047,8 @@ function refresh(){
  const gone=new Set(data._removed||[]);
  // 이름을 모르는 가게(캡처에서 못 읽은 칸)는 보여 주지 않음
  ALL=everyShop().filter(p=>!gone.has(p.id)&&nameOf(p));
+ // 다른 폰에서 다시 받은 가게도 처음 등록한 때를 따름 (직접 추가한 가게는 번호가 등록 시각)
+ const reg=p=>/^u[a-z0-9]{8}$/.test(p.id)?parseInt(p.id.slice(1),36):0;ALL.sort((a,b)=>reg(a)-reg(b));
  // 정렬: 기본은 최근 등록한 가게부터, 2는 등록한 순서대로, ±1은 이름순
  if(!data._sort||data._sort===3||data._sort===4){ALL.reverse();if(data._sort===3)ALL.sort((a,b)=>(data[b.id]?._mt||0)-(data[a.id]?._mt||0));
   // 후기 별점 평균이 높은 순. 별점이 없는 가게는 맨 아래, 같으면 최근 등록 순
@@ -2506,7 +2508,7 @@ function register(r,type,addr){
  // 삭제했던 가게면 새로 만들지 않고 되살림
  const old=everyShop().find(p=>(data._removed||[]).includes(p.id)&&found[p.id]?.place_name===r.place_name&&found[p.id]?.road_address_name===r.road_address_name);
  const id=old?old.id:'u'+Date.now().toString(36);
- if(old){data._removed=data._removed.filter(i=>i!==id);data._purged=(data._purged||[]).filter(i=>i!==id)}
+ if(old){data._lback={...data._lback,[id]:Date.now()};data._removed=data._removed.filter(i=>i!==id);data._purged=(data._purged||[]).filter(i=>i!==id)}
  else data._added=[...(data._added||[]),{id,q:r.place_name,at:[+r.y,+r.x],area:nearest(r),found:f}];
   const into=groups().includes(addGroup)?addGroup:'',back=addPlan,plan=back&&plans().find(x=>x.id===back.id);
  save(id,{type,...(addr?{info:{...data[id]?.info,addr}}:{}),...(into?{group:into}:{})});hideManual();draw();drawResults();$('findmsg').textContent=`'${r.place_name}' 등록했어요. 지도 탭에서 확인하세요.`;
@@ -2564,7 +2566,7 @@ function drawTrash(){
  // 처음부터 들어 있던 가게는 지운 표시만 남겨 목록에서 숨김
  const gone=everyShop().filter(p=>(data._removed||[]).includes(p.id)&&!(data._purged||[]).includes(p.id));
  $('trashTitle').hidden=!gone.length;
- $('trash').replaceChildren(...gone.map(p=>el('li',{},el('h2',{},nameOf(p)||'이름을 모르는 가게'),Object.assign(el('button',{type:'button',className:'x',textContent:'✕',onclick:()=>purgeShop(p)}),{ariaLabel:'완전히 삭제'}),el('div',{className:'acts'},el('button',{type:'button',onclick:()=>{data._removed=data._removed.filter(i=>i!==p.id);data._ldel=(data._ldel||[]).filter(i=>i!==p.id);persist();draw();drawResults()}},'되살리기')))));
+ $('trash').replaceChildren(...gone.map(p=>el('li',{},el('h2',{},nameOf(p)||'이름을 모르는 가게'),Object.assign(el('button',{type:'button',className:'x',textContent:'✕',onclick:()=>purgeShop(p)}),{ariaLabel:'완전히 삭제'}),el('div',{className:'acts'},el('button',{type:'button',onclick:()=>{data._lback={...data._lback,[p.id]:Date.now()};data._removed=data._removed.filter(i=>i!==p.id);data._ldel=(data._ldel||[]).filter(i=>i!==p.id);persist();draw();drawResults()}},'되살리기')))));
 }
 // 지도 앱의 공유 글에서 이름(첫 줄)과 주소를 뽑음. 링크는 열지 않음
 function parseShare(t){
@@ -3910,7 +3912,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/334;
+const PAGE=/*PAGE*/335;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4394,7 +4396,7 @@ function liveItems(){
  const gone=new Set([...(data._removed||[]),...(data._purged||[])]);
  for(const a of data._added||[])if(!gone.has(a.id)){
   const d={};for(const f of LSHOP)if(data[a.id]?.[f]!=null)d[f]=data[a.id][f];
-  m.set('a:'+a.id,{s:a,d});
+  const back=data._lback?.[a.id];m.set('a:'+a.id,{s:a,d,...(back?{back}:{})});
  }
  // 처음부터 있던 가게의 메뉴·정보(영업시간·휴무 포함)·그룹 수정. 값이 있는 가게만
  for(const b of BASE){
@@ -4405,7 +4407,9 @@ function liveItems(){
  // 그룹 목록(이름·순서)
  if((data._groups||[]).length)m.set('g:list',data._groups);
  // 사용자가 직접 지운 가게
- for(const id of data._ldel||[])if((data._removed||[]).includes(id))m.set('x:'+id,1);
+ // 완전히 지운 가게(_gone)도 '지움'을 계속 알림. 빠뜨리면 상대 폰에서 되살아남
+ const here=new Set((data._added||[]).map(a=>a.id));
+ for(const id of data._ldel||[])if((data._removed||[]).includes(id)||((data._gone||[]).includes(id)&&!here.has(id)))m.set('x:'+id,1);
  for(const id of Object.keys(data)){
   if(id.startsWith('_')||!everyShop().some(p=>p.id===id))continue;
   if(data[id]?.memo?.trim())m.set('m:'+id,data[id].memo);
@@ -4432,7 +4436,7 @@ async function livePut(tok,pw,sha,doc){
 function liveApply(key,r){
  const c=key[0],id=key.slice(2);
 if(c==='x'){
-  if(r.del){for(const k of ['_removed','_ldel'])if((data[k]||[]).includes(id))data[k]=data[k].filter(i=>i!==id);return true}
+  if(r.del){for(const k of ['_removed','_purged','_ldel'])if((data[k]||[]).includes(id))data[k]=data[k].filter(i=>i!==id);return true}
   if(!everyShop().some(p=>p.id===id)||++liveXN>5)return false;
   if(!(data._removed||[]).includes(id))data._removed=[...(data._removed||[]),id];
   data._ldel=[...new Set([...(data._ldel||[]),id])];return true;
@@ -4443,20 +4447,23 @@ if(c==='x'){
  }
  if(c==='i'){
   const d=r.v||{};if(!BASE.some(b=>b.id===id))return false;
-  const x={...data[id],_mt:Date.now()};for(const f of LSHOP){if(d[f]==null)delete x[f];else x[f]=d[f]}data[id]=x;
+  const x={...data[id],_mt:Math.min(Date.now(),r.t||Date.now())};for(const f of LSHOP){if(d[f]==null)delete x[f];else x[f]=d[f]}data[id]=x;
   for(const g of [].concat(d.group||[],d.also||[]))if(g&&!(data._groups||[]).includes(g))data._groups=[...(data._groups||[]),g];
   return true;
  }
  if(c==='a'){
   const have=(data._added||[]).some(x=>x.id===id);
   if(r.del){if(have&&!(data._removed||[]).includes(id))data._removed=[...(data._removed||[]),id];return true}
-  const {s:ent,d}=r.v;
+  const {s:ent,d,back}=r.v;
+  if(!back&&([...(data._removed||[]),...(data._purged||[])].includes(id)||(!have&&(data._gone||[]).includes(id))))return false;
+  if(back&&(data._gone||[]).includes(id))data._gone=data._gone.filter(i=>i!==id);
   // 내 폰에 같은 이름의 가게가 이미 다른 번호로 있으면 겹쳐 넣지 않음
   if(!everyShop().some(p=>p.id===id)&&everyShop().some(p=>norm(nameOf(p))===norm(d.name||ent.q)))return false;
   if(!have)data._added=[...(data._added||[]),ent];
   for(const k of ['_removed','_purged'])if((data[k]||[]).includes(id))data[k]=data[k].filter(i=>i!==id);
-  const x={...data[id],_mt:Date.now()};for(const f of LSHOP){if(d[f]==null)delete x[f];else x[f]=d[f]}data[id]=x;
+  const x={...data[id],_mt:Math.min(Date.now(),r.t||Date.now())};for(const f of LSHOP){if(d[f]==null)delete x[f];else x[f]=d[f]}data[id]=x;
   for(const g of [].concat(d.group||[],d.also||[]))if(g&&!(data._groups||[]).includes(g))data._groups=[...(data._groups||[]),g];
+  data._lback={...data._lback};if(back)data._lback[id]=back;else delete data._lback[id];
   liveNew.push(id);return true;
  }
  if(c==='r'){
@@ -4464,11 +4471,11 @@ if(c==='x'){
   const x={...data[id]};
   if(r.del||!r.v?.length)delete x.reviews;
   else{const old=x.reviews||[];x.reviews=r.v.map(n=>{const o=old.find(q=>q.d===n.d&&q.stars===n.stars)||old.find(q=>q.d===n.d);return o?.photos?{...n,photos:o.photos}:n})}
-  x._mt=Date.now();data[id]=x;return true;
+  x._mt=Math.min(Date.now(),r.t||Date.now());data[id]=x;return true;
  }
  if(c==='m'){
   if(!everyShop().some(p=>p.id===id))return false;
-  const x={...data[id]};if(r.del||!String(r.v||'').trim())delete x.memo;else x.memo=r.v;x._mt=Date.now();data[id]=x;return true;
+  const x={...data[id]};if(r.del||!String(r.v||'').trim())delete x.memo;else x.memo=r.v;x._mt=Math.min(Date.now(),r.t||Date.now());data[id]=x;return true;
  }
  if(c==='z'){
   const v=r.v;if(!v||!Array.isArray(v.p)||!Array.isArray(v.l))return false;
@@ -4518,6 +4525,7 @@ function liveAdopt(doc){
  const it=doc.items,B=doc.base,on=k=>it[k]&&!it[k].del&&it[k].v!=null,ids=c=>Object.keys(it).filter(k=>k.startsWith(c+':')&&on(k)).map(k=>k.slice(2));
  const had=new Set((data._added||[]).map(a=>a.id)),info={};
  data._added=ids('a').map(id=>{info[id]=it['a:'+id].v.d||{};if(!had.has(id))liveNew.push(id);return structuredClone(it['a:'+id].v.s)});
+ data._lback={};for(const id of ids('a'))if(it['a:'+id].v.back)data._lback[id]=it['a:'+id].v.back;
  for(const id of ids('i'))info[id]=it['i:'+id].v;
  const real=new Set(everyShop().map(p=>p.id));
  for(const id of new Set([...Object.keys(data).filter(k=>!k.startsWith('_')),...real])){
@@ -4621,6 +4629,11 @@ async function liveSync(){
     if(key[0]==='p'||key[0]==='l')continue;
     if(key===RECKEY)continue;
     const has=local.has(key),lv=local.get(key),known=key in L.h;
+    // 내가 지운 가게를 상대가 '되살리기' 한 경우만 다시 받음
+    if(key[0]==='a'&&!has&&known&&items[key]?.v?.back&&items[key].t>(L.t[key]||0)){
+     if(edit)liveDirty=true;else if(liveApply(key,items[key])){pulled=true;L.h[key]=liveHash(items[key].v);L.t[key]=items[key].t}
+     continue;
+    }
     if(key[0]==='a'&&((!has&&known)||items[key]?.del)){if(!has&&known)L.h[key]=L.h[key];continue}
     if(brake&&!liveDup.has(key)&&((!has&&known)||(items[key]?.del&&has)))continue;
     const lh=has?liveHash(lv):null,mine=known?L.h[key]!==lh:has,r=items[key];
@@ -4726,6 +4739,11 @@ function webReviews(){
   data[id]=x;if(R[id])base[id]=now;else delete base[id];n++;
  }
  if(n){data._rvb=base;persist2();draw(false);if(!$('starView').hidden)drawStars()}
+}
+// 한 번만: 다른 폰 때문에 되살아난 가게가 '최근 수정순' 맨 위로 온 것을 등록한 때로 되돌림
+if(!data._mtfix){
+ for(const id of SHARED?.removed||[])if(data[id]?._mt&&/^u[a-z0-9]{8}$/.test(id)&&ALL.some(p=>p.id===id))data[id]._mt=parseInt(id.slice(1),36);
+ data._mtfix=1;persist2();if(data._sort===3)draw(false);
 }
 try{webReviews()}catch(e){}
 $('live').onclick=liveSetup;

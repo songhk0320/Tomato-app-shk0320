@@ -1210,7 +1210,21 @@ function fixMenus(){
 fixMenus();
 // 가게 종류: 따로 고르지 않은 가게는 디저트
 const TYPES=[['dessert','🍰 빵·디저트'],['meal','🍚 식당'],['etc','📌 기타']];
-const typeOf=id=>['meal','etc'].includes(data[id]?.type)?data[id].type:'dessert';
+// 지운 가게라도 이미 적어 둔 계획·먹은 기록에는 그대로 남게, 지워지는 순간 이름·종류·위치를 계획·기록 쪽에 적어 둠
+let kept={};
+function keepGone(){
+ const live=new Set(ALL.map(p=>p.id));let n=0;kept={};
+ for(const x of [...(data._plans||[]).flatMap(p=>p.stops||[]),...(data._logs||[]).flatMap(l=>l.visits||(l.shop?[l]:[]))]){
+  if(!x?.shop||x.manual||live.has(x.shop))continue;
+  const p=shopById(x.shop),f=found[x.shop]||p?.found;
+  if(p&&!x.keep){x.name=nameOf(p)||x.name;x.keep={type:data[x.shop]?.type||'dessert'};n++}
+  if(p&&f&&x.keep&&x.keep.x==null){x.keep.x=+f.x;x.keep.y=+f.y;n++}
+  if(x.keep)kept[x.shop]={...kept[x.shop],...x.keep};
+ }
+ if(n)persist();
+}
+const placeOf=id=>shopOf(id)?found[id]:kept[id]?.x!=null?kept[id]:null;
+const typeOf=id=>{const t=data[id]?.type||kept[id]?.type;return ['meal','etc'].includes(t)?t:'dessert'};
 function closeTags(){
  for(const b of [$('locate'),$('full'),$('plain')])b.style.visibility='';
  for(const x of document.querySelectorAll('.tag'))x.hidden=true;
@@ -2405,7 +2419,7 @@ function groupSelect(id){
  return el('div',{className:'gsel'},'📁 그룹 ',btn2);
 }
 function draw(move=true){
- refresh();
+ refresh();keepGone();
  drawGroups();
  // 지도에서 바로 온 가게는 검색창에 이름이 입력된 것처럼 보임 (✕를 누르면 처음 화면). 지도 쪽 검색어는 건드리지 않음
  {const q=$('listq'),sp=solo&&ALL.find(p=>p.id===solo),want=sp&&!menuq?nameOf(sp)||'':$('menuq').value;if(q.value!==want&&document.activeElement!==q)q.value=want}
@@ -3230,7 +3244,7 @@ function planCard(p){
  const cal=el('button',{type:'button',className:'pcal',onclick:()=>openCalendar(p.date,v=>{p.date=v;change()})});cal.innerHTML=CAL;cal.setAttribute('aria-label','날짜 바꾸기');
  const shut=el('button',{type:'button',className:'pshut',onclick:()=>{recState.open=null;renderRec()}},el('i',{className:'chev'}));shut.setAttribute('aria-label','계획 접기');shut.setAttribute('aria-expanded','true');
  card.append(el('div',{className:'phd'},el('div',{className:'pmain'},title,meta),cal,shut));
- const spots=p.stops.map(s=>found[s.shop]);
+ const spots=p.stops.map(s=>placeOf(s.shop));
  const hasMap=!!(window.kakao?.maps&&map);
  if(hasMap){
   const box=el('div',{className:'rmap'}),wrap=el('div',{className:'rwrap'},box),open=()=>mapEdit(p);
@@ -3253,7 +3267,7 @@ function planCard(p){
    pen,small2('삭제',async()=>{if(!await askDrop(name))return;p.stops.splice(p.stops.indexOf(s),1);change()},name+' 삭제')));
   const eat=s.items||[];
   if(itemText(eat)||s.memo)card1.append(el('div',{className:'brief'},...(s.memo?[el('p',{className:'lmemo'},s.memo)]:[]),...(itemText(eat)?[itemList(eat)]:[]),...(sum(eat)?[el('div',{className:'lsum'},el('span',{},'합계'),el('b',{},money(sum(eat))))]:[])));
-  if(i&&f&&prev)card1.append(el('div',{className:'leg'},el('span',{},`앞 가게에서 ${distText(metres(prev,f))}`),naverRoute(()=>openRoute(name,f,{name:shopName(p.stops[i-1].shop),f:prev}))));
+  if(i&&f&&prev)card1.append(el('div',{className:'leg'},el('span',{},`앞 가게에서 ${distText(metres(prev,f))}`),naverRoute(()=>openRoute(name,f,{name:shopName(p.stops[i-1].shop,p.stops[i-1].name),f:prev}))));
   list.append(card1);
  });
  const more=btn('＋ 가게 추가',()=>pickShop({multi:true,day,again:true,taken:p.stops.map(x=>x.shop),done:ids=>{p.stops.push(...ids.map(id=>({shop:id,name:shopName(id)})));change()},add:()=>addForPlan(p),typed:n=>{p.stops.push({shop:newId('mx'),name:n,manual:true});change()}}));
@@ -3308,13 +3322,15 @@ function routeLayer(m,box,p,tap,only=false){
  let line=null,chip='';
  const day=planDay(p),today=day.toDateString()===new Date().toDateString();
  // 영업중·영업종료는 계획 날짜가 오늘일 때만 뜻이 있음
- const rest=id=>closedToday(id,day),ended=id=>today&&statusOf(id)[0]==='end';
- const at=id=>found[id]&&new kakao.maps.LatLng(found[id].y,found[id].x);
- const shops=ALL.filter(s=>found[s.id]&&nameOf(s)).map(s=>s.id);
+ const rest=id=>!!shopOf(id)&&closedToday(id,day),ended=id=>today&&!!shopOf(id)&&statusOf(id)[0]==='end';
+ const at=id=>{const f=placeOf(id);return f&&new kakao.maps.LatLng(f.y,f.x)};
+ // 지운 가게는 이 계획에 담겨 있을 때만 지도에 남김
+ const gone=new Set(p.stops.map(s=>s.shop).filter(id=>!shopOf(id)&&placeOf(id))),label=id=>shopName(id,p.stops.find(s=>s.shop===id)?.name);
+ const shops=[...ALL.filter(s=>found[s.id]&&nameOf(s)).map(s=>s.id),...gone];
  const inRoute=id=>p.stops.some(s=>s.shop===id);
  const pins=shops.map(id=>{
-  const dot=el('button',{type:'button',className:'pin'}),content=el('div',{className:'mark'},dot,el('span',{className:'pname',textContent:shopName(id)}));
-  dot.setAttribute('aria-label',shopName(id));dot.dataset.id=id;
+  const dot=el('button',{type:'button',className:'pin'}),content=el('div',{className:'mark'},dot,el('span',{className:'pname',textContent:label(id)}));
+  dot.setAttribute('aria-label',label(id));dot.dataset.id=id;
   const pos=at(id);tapThrough(content);
   return {id,dot,content,pos,ov:new kakao.maps.CustomOverlay({map:m,position:pos,content})};
  });
@@ -3322,7 +3338,7 @@ function routeLayer(m,box,p,tap,only=false){
   if(!box.isConnected)return;
   box.classList.toggle('near',(m.getLevel?.()??4)<=5);
   for(const o of pins){
-   const show=only?inRoute(o.id):!chip||inG(o.id,chip)||inRoute(o.id);
+   const show=only||gone.has(o.id)?inRoute(o.id):!chip||inG(o.id,chip)||inRoute(o.id);
    if(show!==(o.show!==false))o.ov.setMap(show?m:null);
    o.show=show;
   }
@@ -3341,7 +3357,7 @@ function routeLayer(m,box,p,tap,only=false){
     dot.className='pin '+typeOf(o.id)+(text?' go':'')+(text.length>2?' wide':'');
     dot.classList.toggle('rest',rest(o.id));
     dot.classList.toggle('ended',ended(o.id));
-    dot.classList.toggle('open',today&&own.some(isOpen));
+    dot.classList.toggle('open',today&&own.some(id=>shopOf(id)&&isOpen(id)));
     dot.style.visibility=rep?'':'hidden';
     dot.textContent=text;
     if(own.length>1)dot.append(el('span',{className:'mmore'},`+${own.length-1}`));
@@ -3353,8 +3369,8 @@ function routeLayer(m,box,p,tap,only=false){
   line?.setMap(null);line=null;
  };
  const fit=()=>{
-  const mine=p.stops.map(s=>s.shop).filter(id=>found[id]);
-  const ids=chip?shops.filter(id=>inG(id,chip)):mine.length?mine:shops;
+  const mine=p.stops.map(s=>s.shop).filter(id=>at(id));
+  const ids=chip?shops.filter(id=>!gone.has(id)&&inG(id,chip)):mine.length?mine:shops;
   if(!ids.length)return;
   if(ids.length===1){m.setLevel(3);m.setCenter(at(ids[0]));return}
   const b=new kakao.maps.LatLngBounds();ids.forEach(id=>b.extend(at(id)));m.setBounds(b,58,48,40,32);
@@ -3433,7 +3449,7 @@ function mapEdit(p){
  requestAnimationFrame(()=>{
   if(!box.isConnected)return;
   const m=newRouteMap(area);
-  layer=routeLayer(m,area,p,ids=>{if(ids.length>1)choose(ids);else{menu.hidden=true;toggle(ids[0])}});
+  layer=routeLayer(m,area,p,ids=>{ids=ids.filter(shopOf);if(!ids.length)return;if(ids.length>1)choose(ids);else{menu.hidden=true;toggle(ids[0])}});
   kakao.maps.event.addListener(m,'click',()=>{if(!afterPin())menu.hidden=true});
  });
 }
@@ -3912,7 +3928,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/335;
+const PAGE=/*PAGE*/336;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

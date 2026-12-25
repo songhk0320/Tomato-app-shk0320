@@ -885,14 +885,24 @@ body :is(#rec,.editor) .ptrow .tpen{flex:none;width:28px;height:28px;min-height:
 body :is(#rec,.editor) .ptrow .tpen svg{width:16px;height:16px}
 .pico{display:block;flex:none;width:14px;height:14px;background:center/100% 100% no-repeat;font-style:normal;font-size:10px;line-height:14px;text-align:center;pointer-events:none}
 #legend .dessert,#legend .meal,#legend .etc{color:var(--ink)}
-#map .mark .pin{box-sizing:border-box;width:16px;height:16px;border:1px solid #e3a99c;background:#fff!important}
-#map .mark .pin.open{border-color:#f5b400}
-#map .mark .pin.rest:not(.mix),#map .mark .pin.ended:not(.mix){background:#ececea!important;border-color:#a9aeab}
+:is(#map,.rmap,.mmap) .mark .pin{box-sizing:border-box;width:16px;height:16px;border:1px solid #e3a99c;background:#fff!important}
+:is(#map,.rmap,.mmap) .mark .pin.open{border-color:#f5b400}
+:is(#map,.rmap,.mmap) .mark .pin.rest:not(.mix),:is(#map,.rmap,.mmap) .mark .pin.ended:not(.mix){background:#ececea!important;border-color:#a9aeab}
 /* 종류가 섞인 곳: 높이는 그대로, 옆으로만 길어짐. 지도에서 차지하는 자리(16px)와 중심은 그대로 */
-#map .mark .pin.multi{display:flex;width:calc(4px + 12px*var(--n));margin:0 calc((12px - 12px*var(--n))/2);border-radius:999px}
-#map .pin.multi .pico+.pico{margin-left:-2px}
-#map .pin.multi.rest::before,#map .pin.multi.ended::before{left:auto;right:-14px}
-.pico.off,#map .mark .pin.rest:not(.mix) .pico,#map .mark .pin.ended:not(.mix) .pico{filter:grayscale(1);opacity:.55}
+:is(#map,.rmap,.mmap) .mark .pin.multi{display:flex;width:calc(4px + 12px*var(--n));margin:0 calc((12px - 12px*var(--n))/2);border-radius:999px}
+:is(#map,.rmap,.mmap) .pin.multi .pico+.pico{margin-left:-2px}
+:is(#map,.rmap,.mmap) .pin.multi.rest::before,:is(#map,.rmap,.mmap) .pin.multi.ended::before{left:auto;right:-14px}
+.mchoose .pico,.picker .plist .pico{width:16px;height:16px}
+.pstop .stop .pico{width:16px;height:16px;margin-right:-2px}
+.pico.off,:is(#map,.rmap,.mmap) .mark .pin.rest:not(.mix) .pico,:is(#map,.rmap,.mmap) .mark .pin.ended:not(.mix) .pico{filter:grayscale(1);opacity:.55}
+/* 계획 지도: 동선에 담은 곳은 순서 번호를 아이콘 앞에 */
+.rmap .mark,.mmap .mark{width:16px;height:16px}
+:is(#map,.rmap,.mmap) .mark .pin.go{display:flex;align-items:center;position:absolute;left:50%;top:0;transform:translateX(-50%);width:max-content;margin:0;padding:0;border-color:var(--tomato);border-radius:999px}
+:is(#map,.rmap,.mmap) .mark .pin.go .ord{flex:none;box-sizing:border-box;min-width:14px;height:14px;padding:0 3px;border-radius:999px;background:var(--tomato);color:#fff;font-size:10px;font-weight:700;line-height:14px;text-align:center;white-space:nowrap;text-shadow:none;pointer-events:none}
+:is(#map,.rmap,.mmap) .mark .pin.go.rest:not(.mix),:is(#map,.rmap,.mmap) .mark .pin.go.ended:not(.mix){border-color:#a9aeab}
+:is(#map,.rmap,.mmap) .mark .pin.go.rest:not(.mix) .ord,:is(#map,.rmap,.mmap) .mark .pin.go.ended:not(.mix) .ord{background:#7d827f}
+:is(#map,.rmap,.mmap) .mark .pin.go.rest::before,:is(#map,.rmap,.mmap) .mark .pin.go.ended::before{left:auto;right:-12px}
+:is(#map,.rmap,.mmap) .mark .pin.go>.mmore{margin-left:-4px}
 </style>
 </head>
 <body>
@@ -1247,19 +1257,21 @@ function centered(e){
  const g=c.getContext('2d',{willReadFrequently:true});g.font='100px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(e,N/2,N/2);
  const d=g.getImageData(0,0,N,N).data,pts=[];
  for(let y=0;y<N;y++){let a=-1,b=-1;for(let x=0;x<N;x++)if(d[(y*N+x)*4+3]>60){if(a<0)a=x;b=x+1}if(a>=0)pts.push([a,y],[b,y],[a,y+1],[b,y+1])}
- if(!pts.length)return '';
+ if(!pts.length)return null;
  // 그림을 빈틈없이 감싸는 가장 작은 원을 구해, 그 원을 핀 동그라미와 겹치게 놓음 (어느 쪽으로도 치우치지 않음)
  let cx=N/2,cy=N/2,R=0;
  for(let i=1;i<=4000;i++){let q=pts[0];R=0;for(const v of pts){const e=Math.hypot(v[0]-cx,v[1]-cy);if(e>R){R=e;q=v}}cx+=(q[0]-cx)/(i+1);cy+=(q[1]-cy)/(i+1)}
  const M=112,k=M*.455/R,o=document.createElement('canvas');o.width=o.height=M;
  const h=o.getContext('2d');h.imageSmoothingQuality='high';h.drawImage(c,M/2-cx*k,M/2-cy*k,N*k,N*k);
- return o.toDataURL();
+ return o;
 }
-{const css=TYPES.map(([k])=>{let u='';try{u=centered(kindIcon(k))}catch(e){}return u?`.pico.${k}{background-image:url(${u})}`:`.pico.${k}::before{content:'${kindIcon(k)}'}`}).join('');
+// 내보내는 이미지에도 같은 그림을 씀
+const iconArt={};
+{const css=TYPES.map(([k])=>{let u='';try{iconArt[k]=centered(kindIcon(k));u=iconArt[k]?.toDataURL()||''}catch(e){}return u?`.pico.${k}{background-image:url(${u})}`:`.pico.${k}::before{content:'${kindIcon(k)}'}`}).join('');
  document.head.append(el('style',{},css))}
 const pinIcon=k=>el('i',{className:'pico '+k});
 // 겹친 곳에 종류가 섞여 있으면 아이콘을 모두 나란히. 그 종류가 다 쉬거나 끝났으면 그 아이콘만 회색
-const stackKinds=ids=>TYPES.map(([k])=>{const own=ids.filter(id=>typeOf(id)===k);return own.length?k+(!plain&&own.every(id=>closedToday(id)||statusOf(id)[0]==='end')?' off':''):''}).filter(Boolean);
+const stackKinds=(ids,shut=id=>!plain&&(closedToday(id)||statusOf(id)[0]==='end'))=>TYPES.map(([k])=>{const own=ids.filter(id=>typeOf(id)===k);return own.length?k+(own.every(shut)?' off':''):''}).filter(Boolean);
 // 핀과 이름표 밖을 누르면 이름표를 닫음
 document.addEventListener('click',e=>{if(!e.target.closest('.mark,#nav'))closeTags()});
 // 말풍선은 늘 동그라미 오른쪽에 뜨고, 지도 밖으로 잘리면 지도를 옮겨서 보여 줌
@@ -3078,7 +3090,7 @@ function openPicker({title,hint,items,chips=[],multi,done,add,typed}){
    const row=el('button',{type:'button',className:'prow',disabled:!!x.off,onclick:()=>{
     if(!multi){box.remove();done([x.key]);return}
     chosen.has(x.key)?chosen.delete(x.key):chosen.add(x.key);paint();
-   }},...(x.dot?[el('i',{className:'pdot '+x.dot})]:[]),el('span',{className:'ptext'},el('b',{},x.text),...(x.sub?[el('small',{},x.sub)]:[])),...(x.right?[el('span',{className:'pright'},x.right)]:[]),...(x.tag?[el('em',{},x.tag)]:[]),...(multi&&!x.off?[el('span',{className:'pcheck'},'✓')]:[]));
+   }},...(x.dot?[pinIcon(x.dot)]:[]),el('span',{className:'ptext'},el('b',{},x.text),...(x.sub?[el('small',{},x.sub)]:[])),...(x.right?[el('span',{className:'pright'},x.right)]:[]),...(x.tag?[el('em',{},x.tag)]:[]),...(multi&&!x.off?[el('span',{className:'pcheck'},'✓')]:[]));
    if(multi)row.setAttribute('aria-pressed',chosen.has(x.key));
    return row;
   }):[el('p',{className:'addr'},'검색 결과가 없어요.')]));
@@ -3090,7 +3102,7 @@ function openPicker({title,hint,items,chips=[],multi,done,add,typed}){
 function pickShop({multi,taken=[],day,done,again,add,typed}){
  const items=[...ALL].filter(p=>nameOf(p)).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'ko')).map(p=>{
   const d=data[p.id]||{};
-  return {key:p.id,text:nameOf(p),sub:d.memo?.trim()||groupsOf(p.id).join(', '),chip:groupsOf(p.id),dot:d.done?'done':typeOf(p.id),off:!again&&taken.includes(p.id),
+  return {key:p.id,text:nameOf(p),sub:d.memo?.trim()||groupsOf(p.id).join(', '),chip:groupsOf(p.id),dot:typeOf(p.id),off:!again&&taken.includes(p.id),
    tag:taken.includes(p.id)?'담음':day&&closedToday(p.id,day)?'휴무':'',find:`${nameOf(p)} ${d.memo||''} ${(d.menu||[]).map(m=>parts(m).n).join(' ')}`};
  });
  openPicker({title:multi?'가게 추가':'가게 고르기',hint:'가게, 메뉴, 메모 검색',items,chips:groups(),multi,done,add,typed});
@@ -3295,7 +3307,7 @@ function planCard(p){
   const pen=el('button',{type:'button',className:'sedit',innerHTML:PEN,onclick:()=>stopEditor(p,s)});pen.setAttribute('aria-label',name+' 메뉴·메모');
   const grip=el('span',{className:'grip',textContent:'≡'});grip.setAttribute('aria-label','끌어서 순서 바꾸기');
   dragCard(card1,p,change);
-  card1.append(el('div',{className:'stop'},grip,el('span',{className:'rnum '+typeOf(s.shop)},String(i+1)),
+  card1.append(el('div',{className:'stop'},grip,el('span',{className:'rnum'},String(i+1)),...(s.manual?[]:[pinIcon(typeOf(s.shop))]),
    el('button',{type:'button',className:'sname',onclick:()=>{if(shopOf(s.shop))goShop(s.shop)}},name,...(shopOf(s.shop)&&closedToday(s.shop,day)?[el('em',{},'휴무')]:[])),
    pen,small2('삭제',async()=>{if(!await askDrop(name))return;p.stops.splice(p.stops.indexOf(s),1);change()},name+' 삭제')));
   const eat=s.items||[];
@@ -3392,7 +3404,11 @@ function routeLayer(m,box,p,tap,only=false){
     dot.classList.toggle('ended',ended(o.id));
     dot.classList.toggle('open',today&&own.some(id=>shopOf(id)&&isOpen(id)));
     dot.style.visibility=rep?'':'hidden';
-    dot.textContent=text;
+    const kinds=stackKinds(text?own.filter(inRoute):own,id=>rest(id)||ended(id));
+    dot.replaceChildren(...(text?[el('b',{className:'ord'},text)]:[]),...kinds.map(pinIcon));
+    dot.classList.toggle('multi',kinds.length>1);dot.style.setProperty('--n',kinds.length);
+    // 순서가 적힌 핀이 옆 핀에 가리지 않게 위로
+    o.ov.setZIndex?.(text?5:1);
     if(own.length>1)dot.append(el('span',{className:'mmore'},`+${own.length-1}`));
     o.content.classList.toggle('stack',group.length>1);
     paintMix(dot,own,id=>rest(id)||ended(id));
@@ -3464,7 +3480,7 @@ function mapEdit(p){
    const name=shopName(s.shop,s.name),card=el('div',{className:'pstop'});card.dataset.i=i;
    const grip=el('span',{className:'grip',textContent:'≡'});grip.setAttribute('aria-label','끌어서 순서 바꾸기');
    const del=el('button',{type:'button',className:'mdel',textContent:'삭제',onclick:async()=>{if(!await askDrop(name))return;p.stops.splice(p.stops.indexOf(s),1);changed()}});del.setAttribute('aria-label',name+' 삭제');
-   card.append(el('div',{className:'stop'},grip,el('span',{className:'rnum '+typeOf(s.shop)},String(i+1)),el('span',{className:'mname'},name),del));
+   card.append(el('div',{className:'stop'},grip,el('span',{className:'rnum'},String(i+1)),...(s.manual?[]:[pinIcon(typeOf(s.shop))]),el('span',{className:'mname'},name),del));
    dragCard(card,p,changed);
    return card;
   }):[el('p',{className:'addr'},'지도에서 가게를 누르면 순서대로 담겨요.')]));
@@ -3474,7 +3490,7 @@ function mapEdit(p){
  const choose=ids=>{
   menu.hidden=false;
   menu.replaceChildren(...ids.map(id=>el('button',{type:'button',onclick:async()=>{await toggle(id);choose(ids)}},
-    el('i',{className:'pdot '+typeOf(id)}),el('span',{},shopName(id),...(closedToday(id,planDay(p))?[el('em',{},'휴무')]:[])),el('b',{},order(id)||'＋'))),
+    pinIcon(typeOf(id)),el('span',{},shopName(id),...(closedToday(id,planDay(p))?[el('em',{},'휴무')]:[])),el('b',{},order(id)||'＋'))),
    el('button',{type:'button',className:'mclose',textContent:'닫기',onclick:()=>menu.hidden=true}));
  };
  const chips=()=>bar.replaceChildren(...['',...groups()].map(g=>{const b=btn(`${g||'전체'} ${ALL.filter(p=>!g||inG(p.id,g)).length}`,()=>{chip=g;menu.hidden=true;chips();layer?.filter(g)});b.setAttribute('aria-pressed',chip===g);return b}));
@@ -3751,8 +3767,9 @@ function drawPlan(p,logo){
  add(48,y=>text(`${p.date.replaceAll('-','.')} (${'일월화수목금토'[new Date(p.date+'T12:00').getDay()]}) · ${p.stops.length}곳`,W/2,y+26,23,'#8a6a62','center'));
  p.stops.forEach((s,i)=>{
   const rows=[],x0=L+86,right=R-24;
-  const names=wrap(shopName(s.shop,s.name),right-x0,30);
-  for(const line of names)rows.push([40,y=>text(line,x0,y+30,30)]);
+  const art=s.manual?null:iconArt[typeOf(s.shop)],in1=art?38:0;
+  const names=wrap(shopName(s.shop,s.name),right-x0-in1,30);
+  for(const line of names)rows.push([40,y=>text(line,x0+in1,y+30,30)]);
   if(s.memo?.trim()){for(const line of wrap(s.memo.trim(),right-x0,22))rows.push([32,y=>text(line,x0,y+24,22,'#8a6a62')]);if(s.items?.length)rows.push([8,()=>{}])}
   for(const it of s.items||[]){
    const price=amount(it.p)*qty(it),lines=wrap((it.n||'메뉴')+(qty(it)>1?` × ${qty(it)}`:''),right-x0-140,24);
@@ -3761,7 +3778,7 @@ function drawPlan(p,logo){
   const total=sum(s.items||[]);
   if(total)rows.push([46,y=>{g.strokeStyle='#f1cfc6';g.lineWidth=2;g.beginPath();g.moveTo(x0,y+8);g.lineTo(right,y+8);g.stroke();text('소계',x0,y+38,22,'#8a6a62');text(money(total),right,y+38,27,'#d9432f','right')}]);
   const height=rows.reduce((n,r)=>n+r[0],0)+32;
-  add(0,y=>{box(L,y,R-L,height,20,'#fff','#f1cfc6');g.beginPath();g.arc(L+44,y+36,22,0,Math.PI*2);g.fillStyle={meal:'#7b4fc9',etc:'#2274c4'}[typeOf(s.shop)]||'#d8432f';g.fill();text(String(i+1),L+44,y+45,25,'#fff','center')});
+  add(0,y=>{box(L,y,R-L,height,20,'#fff','#f1cfc6');g.beginPath();g.arc(L+44,y+36,22,0,Math.PI*2);g.fillStyle='#d8432f';g.fill();text(String(i+1),L+44,y+45,25,'#fff','center');if(art)g.drawImage(art,x0-5,y+18,36,36)});
   add(16);for(const [ht,draw] of rows)add(ht,draw);add(16);
   add(16);
  });
@@ -3833,8 +3850,8 @@ function drawPicks(rows,title,sub,logo){
   const height=Math.max(rows2.reduce((n,r)=>n+r[0],0)+28,92);
   add(0,y=>{box(L,y,R-L,height,18,'#fff','#f1cfc6');
    text('★ '+st.a.toFixed(1),L+20,y+46,31,'#e59a00');
-   const col={dessert:['#fde5df','#c0392b'],meal:['#e3f1e6','#2f7a45'],etc:['#ececec','#666']}[tp];
-   g.font=font(20);const tw=g.measureText(tl).width+22;box(L+20,y+58,tw,30,15,col[0]);text(tl,L+31,y+80,20,col[1])});
+   const art=iconArt[tp],iw=art?23:0;
+   g.font=font(17);const tw=g.measureText(tl).width+iw+18;box(L+20,y+58,tw,30,15,'#f6ece8');if(art)g.drawImage(art,L+26,y+62,22,22);text(tl,L+28+iw,y+79,17,'#7d655e')});
   add(14);for(const [ht,draw] of rows2)add(ht,draw);add(14);
   add(10);
  }
@@ -3961,7 +3978,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/341;
+const PAGE=/*PAGE*/342;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

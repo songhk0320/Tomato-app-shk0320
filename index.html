@@ -888,6 +888,10 @@ body :is(#rec,.editor) .ptrow .tpen svg{width:16px;height:16px}
 #map .mark .pin{box-sizing:border-box;width:16px;height:16px;border:1px solid #e3a99c;background:#fff!important}
 #map .mark .pin.open{border-color:#f5b400}
 #map .mark .pin.rest:not(.mix),#map .mark .pin.ended:not(.mix){background:#ececea!important;border-color:#a9aeab}
+/* 종류가 섞인 곳: 높이는 그대로, 옆으로만 길어짐. 지도에서 차지하는 자리(16px)와 중심은 그대로 */
+#map .mark .pin.multi{display:flex;width:calc(4px + 12px*var(--n));margin:0 calc((12px - 12px*var(--n))/2);border-radius:999px}
+#map .pin.multi .pico+.pico{margin-left:-2px}
+#map .pin.multi.rest::before,#map .pin.multi.ended::before{left:auto;right:-14px}
 .pico.off,#map .mark .pin.rest:not(.mix) .pico,#map .mark .pin.ended:not(.mix) .pico{filter:grayscale(1);opacity:.55}
 </style>
 </head>
@@ -1254,11 +1258,8 @@ function centered(e){
 {const css=TYPES.map(([k])=>{let u='';try{u=centered(kindIcon(k))}catch(e){}return u?`.pico.${k}{background-image:url(${u})}`:`.pico.${k}::before{content:'${kindIcon(k)}'}`}).join('');
  document.head.append(el('style',{},css))}
 const pinIcon=k=>el('i',{className:'pico '+k});
-// 겹친 곳은 영업 중인 가게를 먼저 보고, 그중 많은 종류의 아이콘 하나만 보여 줌
-function stackKind(ids){
- const live=plain?ids:ids.filter(id=>!closedToday(id)&&statusOf(id)[0]!=='end'),use=live.length?live:ids,n=k=>use.filter(id=>typeOf(id)===k).length;
- return [...TYPES].sort((a,b)=>n(b[0])-n(a[0]))[0][0];
-}
+// 겹친 곳에 종류가 섞여 있으면 아이콘을 모두 나란히. 그 종류가 다 쉬거나 끝났으면 그 아이콘만 회색
+const stackKinds=ids=>TYPES.map(([k])=>{const own=ids.filter(id=>typeOf(id)===k);return own.length?k+(!plain&&own.every(id=>closedToday(id)||statusOf(id)[0]==='end')?' off':''):''}).filter(Boolean);
 // 핀과 이름표 밖을 누르면 이름표를 닫음
 document.addEventListener('click',e=>{if(!e.target.closest('.mark,#nav'))closeTags()});
 // 말풍선은 늘 동그라미 오른쪽에 뜨고, 지도 밖으로 잘리면 지도를 옮겨서 보여 줌
@@ -1323,7 +1324,7 @@ function applyStacks(){
    if(!o.isOpen?.())o.setZIndex(rep&&group.length>1?5:1);
    // 겹친 가게 수는 모서리에 '+n'으로 (보이는 가게 말고 더 있는 수)
    o.dot.querySelector('.mmore')?.remove();
-   {const k=stackKind(own),ic=o.dot.querySelector('.pico');if(!ic?.classList.contains(k)){ic?.remove();o.dot.prepend(pinIcon(k))}}
+   {const ks=stackKinds(own),key=ks.join();if(o.kinds!==key){o.kinds=key;for(const x of o.dot.querySelectorAll('.pico'))x.remove();o.dot.prepend(...ks.map(pinIcon));o.dot.style.setProperty('--n',ks.length)}o.dot.classList.toggle('multi',ks.length>1)}
    if(own.length>1)o.dot.append(el('span',{className:'mmore'},`+${own.length-1}`));
    o.dot.parentNode.classList.toggle('stack',group.length>1);
    // 묶인 가게 중 하나라도 영업중이면 반짝임
@@ -3960,7 +3961,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/339;
+const PAGE=/*PAGE*/340;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

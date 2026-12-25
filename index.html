@@ -3,8 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="color-scheme" content="only light">
 <title>토마토의 맛집 표류기</title>
 <style>
+/* 브라우저 다크모드가 색을 마음대로 뒤집지 않게 */
+:root{color-scheme:only light}
 @font-face{font-family:Pretendard;font-weight:700;src:url('Pretendard-Bold.woff2') format('woff2')}
 :root{--bg:#f6f7f5;--card:#fff;--ink:#23302b;--sub:#66746e;--tomato:#d8432f;--meal:#d8432f;--done:#2f7d5b;--etc:#d8432f;--line:#d9e0dc}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
@@ -970,6 +973,14 @@ body :is(#rec,.editor) .ptrow .tpen svg{width:16px;height:16px}
 <button type="button" id="top" aria-label="맨 위로" hidden>↑</button>
 <nav id="nav"><button type="button" data-view="mapView">🗺️ 지도</button><button type="button" data-view="listView">🧁 가게</button><button type="button" data-view="starView">⭐ 별점</button><button type="button" data-view="moreView" aria-label="더보기">⋯</button></nav>
 <script>
+// 웹 링크(github.io)로 볼 때는 고친 것이 남지 않게, 열 때마다 저장된 것을 비우고 올려 둔 내용으로 시작함. 앱(https://localhost)은 해당 없음
+const WEB=!window.Android&&/\.github\.io$/.test(location.hostname),DBTAG=WEB?'-w'+Date.now().toString(36):'';
+if(WEB){
+ try{for(const k of Object.keys(localStorage))if(k.startsWith('tomato-'))localStorage.removeItem(k)}catch(e){}
+ try{(indexedDB.databases?indexedDB.databases():Promise.resolve([])).then(l=>{for(const {name} of l)if(/^tomato-/.test(name)&&!name.endsWith(DBTAG))indexedDB.deleteDatabase(name)}).catch(()=>{})}catch(e){}
+ // 뒤로 가기로 돌아와도 처음 상태로
+ addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+}
 const KEY='a4a64f85c81fb9fca0e023b67101d14f',STORE='tomato-dessert';
 const AREAS={
  s:{label:'카페거리',at:[37.5432,127.0547],places:[['a1','노아베이커리 성수'],['a2','아임도넛 성수점'],['a3','하츠베이커리 성수점'],['a4','베통 성수'],['a5','한정선 성수'],['a6','자연도소금빵 성수'],['a7','우스블랑 성수'],['a8','쭈악쭈악 무신사']]},
@@ -2072,7 +2083,7 @@ function infoBox(id){
 }
 // ── 사진: 용량이 커서 IndexedDB에 따로 저장 ──
 let photos=[];
-const photoDB=new Promise((ok,no)=>{const r=indexedDB.open('tomato-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const photoDB=new Promise((ok,no)=>{const r=indexedDB.open('tomato-photos'+DBTAG,1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 async function photoTx(work){
  const db=await photoDB;
  return new Promise((ok,no)=>{const t=db.transaction('p','readwrite'),r=work(t.objectStore('p'));t.oncomplete=()=>ok(r?.result);t.onabort=t.onerror=()=>no(t.error)});
@@ -2670,13 +2681,13 @@ function onShared(){
 // ── 백업 저장·불러오기 ──
 // 앱 안 백업은 따로 둔 저장소에 보관 (앱을 초기화해도 남음)
 const BKMAX=100;
-const bkDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('tomato-backups',1);r.onupgradeneeded=()=>r.result.createObjectStore('b',{keyPath:'at'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const bkDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('tomato-backups'+DBTAG,1);r.onupgradeneeded=()=>r.result.createObjectStore('b',{keyPath:'at'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 async function bkTx(work){
  const db=await bkDB();
  return new Promise((ok,no)=>{const t=db.transaction('b','readwrite'),r=work(t.objectStore('b'));t.oncomplete=()=>{db.close();ok(r?.result)};t.onabort=t.onerror=()=>{db.close();no(t.error)}});
 }
 // 사진 파일은 따로 한 번만 저장하고, 백업에는 어떤 사진인지(번호와 후기)만 적음
-const imgDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('tomato-backup-img',1);r.onupgradeneeded=()=>r.result.createObjectStore('i',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const imgDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('tomato-backup-img'+DBTAG,1);r.onupgradeneeded=()=>r.result.createObjectStore('i',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 async function imgTx(work){
  const db=await imgDB();
  return new Promise((ok,no)=>{const t=db.transaction('i','readwrite'),r=work(t.objectStore('i'));t.oncomplete=()=>{db.close();ok(r?.result)};t.onabort=t.onerror=()=>{db.close();no(t.error)}});
@@ -3984,7 +3995,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/347;
+const PAGE=/*PAGE*/348;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

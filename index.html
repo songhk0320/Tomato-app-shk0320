@@ -124,7 +124,8 @@ li .menus li.drag{border-color:var(--ink);box-shadow:0 3px 10px #0004;background
 #closed .rests button b{color:#a92b1b}
 #closed .rests button i{flex:none;width:7px;height:7px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:rotate(-45deg)}
 .dlg.rdlg{padding:16px}
-body .groups .grow>button.folders{flex:none;min-height:0;height:34px;margin:0;padding:0 11px;font-size:13px;font-weight:700;white-space:nowrap;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 6px #0003;color:var(--ink)}
+.folders .chev{width:6px;height:6px;margin-top:-3px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:rotate(45deg)}
+body .groups .grow>button.folders{flex:none;width:20px;height:34px;display:flex;align-items:center;justify-content:center;min-height:0;margin:0;padding:0;border:0;background:none;box-shadow:none}
 .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:60vh;overflow-y:auto;margin:0 0 12px;padding:2px}
 body .fgrid button{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;min-height:44px;margin:0;padding:0 11px;font-size:14px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 4px #0002;color:var(--ink)}
 .fgrid span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.3px}
@@ -2549,7 +2550,7 @@ function drawGroups(){
  const top=groups().length?groupChips():el('div',{className:'chips'},make);
  if(groups().length)top.append(make);
  const withPen=(row,on)=>el('div',{className:'grow'},row,penBtn(on));
- const all=btn('전체 폴더 ▾',openFolders);all.className='folders';
+ const all=btn('',openFolders);all.className='folders';all.setAttribute('aria-label','전체 폴더');all.append(el('i',{className:'chev'}));
  $('mapGroups').replaceChildren(groups().length?el('div',{className:'grow'},top,all):top);
  const box=$('listGroups'),chips=groupChips(!!solo);
  const plus=el('button',{type:'button',className:'add-group',onclick:newGroup},'＋ 그룹');
@@ -4148,7 +4149,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/362;
+const PAGE=/*PAGE*/363;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

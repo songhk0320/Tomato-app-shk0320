@@ -124,6 +124,13 @@ li .menus li.drag{border-color:var(--ink);box-shadow:0 3px 10px #0004;background
 #closed .rests button b{color:#a92b1b}
 #closed .rests button i{flex:none;width:7px;height:7px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:rotate(-45deg)}
 .dlg.rdlg{padding:16px}
+body .groups .grow>button.folders{flex:none;min-height:0;height:34px;margin:0;padding:0 11px;font-size:13px;font-weight:700;white-space:nowrap;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 6px #0003;color:var(--ink)}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:60vh;overflow-y:auto;margin:0 0 12px;padding:2px}
+body .fgrid button{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;min-height:44px;margin:0;padding:0 11px;font-size:14px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 4px #0002;color:var(--ink)}
+.fgrid span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.3px}
+.fgrid b{flex:none;font-size:12px;color:var(--sub)}
+body .fgrid button[aria-pressed=true]{background:var(--tomato);border-color:var(--tomato);color:#fff}
+body .fgrid button[aria-pressed=true] b{color:#fff}
 .dbox.restbox{max-width:360px;padding:14px 14px 12px}
 .rlist{height:54vh;overflow-y:auto;margin:0 0 12px}
 .rlist h3{position:sticky;top:0;margin:0;padding:10px 4px 4px;font-size:13px;color:var(--tomato);background:#fffaf8}
@@ -379,9 +386,6 @@ input:focus,textarea:focus{border-color:#7d8a84}
 .mark .pin{width:16px;height:16px}
 .groups .chips{flex-wrap:nowrap;overflow-x:auto;gap:5px}
 .groups .chips>button{flex:none;white-space:nowrap;padding-left:10px;padding-right:10px}
-#mapGroups .chips.two{display:block;white-space:nowrap;line-height:0}
-#mapGroups .chips.two>button{display:inline-block;vertical-align:top;margin:2px 5px 3px 0;line-height:normal}
-#mapGroups .chips.two>br{line-height:0}
 .groups .grow{display:flex;align-items:center;gap:4px;margin-bottom:10px}.groups .grow>.chips{flex:1;min-width:0;margin:0}
 .groups .grow>button.gedit{flex:none;width:28px;height:30px;min-height:0;padding:6px 5px;border:0;background:none;box-shadow:none;color:var(--sub)}
 .groups .grow>button.gedit svg{display:block;width:18px;height:18px}.groups .grow>button.gedit[aria-pressed=true]{color:var(--tomato)}
@@ -2426,15 +2430,13 @@ function groupChips(one){
 }
 // 그룹 이름을 꾹 누른 뒤 끌면 순서가 바뀜. 짧게 누르거나 바로 밀면 원래대로(고르기·옆으로 넘기기)
 function dragChip(b){
- let timer,x0,y0,on=false,grab=0,grabY=0,x=0,y=0,tx=0,most=0,pan;
+ let timer,x0,y0,on=false,grab=0,x=0,tx=0,most=0,pan;
  // 미끄러지는 중인 버튼은 움직임을 뺀 실제 자리로 계산 (안 그러면 앞뒤로 왔다 갔다 함)
  const slotLeft=o=>o.getBoundingClientRect().left-new DOMMatrixReadOnly(getComputedStyle(o).transform).m41;
- const slotTop=o=>o.getBoundingClientRect().top-new DOMMatrixReadOnly(getComputedStyle(o).transform).m42;
- const two=()=>b.parentNode.classList.contains('two');
  b.addEventListener('contextmenu',e=>e.preventDefault());
  b.addEventListener('touchstart',e=>{
-  const t=e.touches[0];x0=x=t.clientX;y0=y=t.clientY;on=false;clearTimeout(timer);
-  timer=setTimeout(()=>{on=true;tx=0;grab=x-b.getBoundingClientRect().left;grabY=y-b.getBoundingClientRect().top;most=b.parentNode.scrollWidth-b.parentNode.clientWidth;b.style.transition='none';b.classList.add('lift');pan=setInterval(tick,30)},400);
+  const t=e.touches[0];x0=x=t.clientX;y0=t.clientY;on=false;clearTimeout(timer);
+  timer=setTimeout(()=>{on=true;tx=0;grab=x-b.getBoundingClientRect().left;most=b.parentNode.scrollWidth-b.parentNode.clientWidth;b.style.transition='none';b.classList.add('lift');pan=setInterval(tick,30)},400);
  },{passive:true});
  // 잡은 버튼은 손가락을 따라가되 '전체' 오른쪽부터 연필 왼쪽까지만 움직임
  const place=()=>{
@@ -2442,12 +2444,7 @@ function dragChip(b){
   const lo=Math.max(r.left,all.getBoundingClientRect().right+4),hi=Math.min(r.right,pen?pen.getBoundingClientRect().left:r.right)-b.offsetWidth-3;
   return Math.max(lo,Math.min(x-grab,hi));
  };
- const follow=()=>{
-  const r=b.parentNode.getBoundingClientRect();
-  tx=(two()?Math.max(r.left,Math.min(x-grab,r.right-b.offsetWidth)):place())-slotLeft(b);
-  const ty=two()?Math.max(r.top,Math.min(y-grabY,r.bottom-b.offsetHeight))-slotTop(b):0;
-  b.style.transform=`translate(${tx}px,${ty}px) scale(1.03)`;
- };
+ const follow=()=>{tx=place()-slotLeft(b);b.style.transform=`translateX(${tx}px) scale(1.03)`};
  // 자리를 내주는 버튼은 예전 위치에서 새 위치로 미끄러짐
  const slide=(o,move)=>{
   const from=o.getBoundingClientRect().left;o.style.transition='none';o.style.transform='';move();
@@ -2455,18 +2452,6 @@ function dragChip(b){
   o.style.transition='transform .2s ease';o.style.transform='';
  };
  const update=()=>{
-  if(two()){
-   // 손가락이 올라간 폴더 자리로 옮기고, 밀려난 폴더들은 미끄러지게
-   const row=b.parentNode,all=[...row.querySelectorAll('[data-group]')].filter(o=>o!==b);
-   const o=all.find(o=>{const l=slotLeft(o),t=slotTop(o);return x>=l&&x<=l+o.offsetWidth&&y>=t&&y<=t+o.offsetHeight});
-   if(o){
-    const from=all.map(k=>[k,k.getBoundingClientRect()]);for(const [k] of from){k.style.transition='none';k.style.transform=''}
-    if(o.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING)o.before(b);else o.after(b);
-    for(const [k,f] of from){const n=k.getBoundingClientRect();k.style.transform=`translate(${f.left-n.left}px,${f.top-n.top}px)`}
-    row.getBoundingClientRect();for(const [k] of from){k.style.transition='transform .2s ease';k.style.transform=''}
-   }
-   follow();return;
-  }
   // 끄는 버튼의 앞쪽 끝이 옆 버튼 가운데를 넘으면 옆 버튼을 건너편으로 옮김
   const left=place(),right=left+b.offsetWidth;
   for(const o of b.parentNode.querySelectorAll('[data-group]')){
@@ -2485,7 +2470,7 @@ function dragChip(b){
   if(row.scrollLeft!==was)update();
  };
  b.addEventListener('touchmove',e=>{
-  const t=e.touches[0];x=t.clientX;y=t.clientY;
+  const t=e.touches[0];x=t.clientX;
   if(!on){if(Math.hypot(x-x0,t.clientY-y0)>8)clearTimeout(timer);return}
   e.preventDefault();update();
  },{passive:false});
@@ -2507,12 +2492,14 @@ function penBtn(on){
  b.setAttribute('aria-label','그룹 편집');b.setAttribute('aria-pressed',!!on);return b;
 }
 const shownChip={mapGroups:'',listGroups:''};
-// 폴더가 많으면 두 줄로: 글자 수로 너비를 어림해 반씩 나눔 (안 보이는 탭에서도 같게)
-function twoRows(c){
- if(!c||groups().length<4)return;
- const w=[...c.children].map(b=>b.textContent.length*12+28),total=w.reduce((a,x)=>a+x,0);
- let sum=0,cut=0,best=Infinity;w.forEach((x,k)=>{sum+=x;const m=Math.max(sum,total-sum);if(m<best){best=m;cut=k+1}});
- c.classList.add('two');c.insertBefore(el('br'),c.children[cut]||null);
+// 홈 화면: 폴더를 모두 보여 주는 팝업
+function openFolders(){
+ document.activeElement?.blur();
+ const box=el('div',{className:'dlg rdlg'}),close=()=>box.remove();
+ const cell=(g,n)=>{const b=el('button',{type:'button',onclick:()=>{close();pickGroup(g)}},el('span',{},g||'전체'),el('b',{},String(n)));b.setAttribute('aria-pressed',group===g);return b};
+ box.append(el('div',{className:'dbox restbox'},el('div',{className:'fgrid'},cell('',ALL.length),...groups().map(g=>cell(g,ALL.filter(p=>inG(p.id,g)).length))),
+  el('div',{className:'dbtns'},el('button',{type:'button',textContent:'닫기',onclick:close}))));
+ box.cancel=close;box.onclick=e=>{if(e.target===box)close()};document.body.append(box);
 }
 function drawGroups(){
  const left=['mapGroups','listGroups'].map(id=>$(id).querySelector('.chips')?.scrollLeft||0);
@@ -2521,7 +2508,8 @@ function drawGroups(){
  const top=groups().length?groupChips():el('div',{className:'chips'},make);
  if(groups().length)top.append(make);
  const withPen=(row,on)=>el('div',{className:'grow'},row,penBtn(on));
- $('mapGroups').replaceChildren(groups().length?el('div',{className:'grow'},top):top);
+ const all=btn('전체 폴더 ▾',openFolders);all.className='folders';
+ $('mapGroups').replaceChildren(groups().length?el('div',{className:'grow'},top,all):top);
  const box=$('listGroups'),chips=groupChips(!!solo);
  const plus=el('button',{type:'button',className:'add-group',onclick:newGroup},'＋ 그룹');
  if(gmode!=='new')chips.append(plus);
@@ -2539,7 +2527,6 @@ function drawGroups(){
   });
  }
  box.replaceChildren(groups().length?withPen(chips,gmode==='pick'||gmode==='new'):chips);
- twoRows($('mapGroups').querySelector('.chips'));
  ['mapGroups','listGroups'].forEach((id,i)=>{
   const c=$(id).querySelector('.chips');if(!c)return;c.scrollLeft=left[i];
   // 골라 둔 그룹이 잘려 있으면 다 보이게 넘김
@@ -4120,7 +4107,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/359;
+const PAGE=/*PAGE*/360;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';

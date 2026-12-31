@@ -984,7 +984,8 @@ body :is(#rec,.editor) .ptrow .tpen svg{width:16px;height:16px}
 <p class="addr">내 가게 정보를 모두에게 보내요. 앱 주인 전용이에요.</p>
 <div class="acts"><button type="button" id="upl">GitHub에 올리기</button></div></div>
 <div class="backup"><h2>🤝 실시간 공유<small id="liveAt"></small></h2>
-<div class="acts"><button type="button" id="live">실시간 공유 켜기</button><button type="button" id="liveNow" hidden>🔄 동기화</button></div></div>
+<div class="acts"><button type="button" id="live">실시간 공유 켜기</button><button type="button" id="liveNow" hidden>🔄 동기화</button></div>
+<div class="acts" id="bossRow" style="margin-top:8px" hidden><button type="button" id="liveBoss">📌 이 폰을 기준으로</button></div></div>
 <div class="lastrow"><button type="button" id="quit">앱 나가기</button><button type="button" id="wipe">앱 초기화</button></div>
 </section>
 </main>
@@ -1533,7 +1534,7 @@ function applyStacks(){
    o.group=group;
    o.dot.style.visibility=rep?'':'hidden';
    o.dot.parentNode.classList.toggle('pcover',!rep);
-   if(!o.isOpen?.())o.setZIndex(rep&&group.length>1?5:1);
+   o.setZIndex(o.isTop?.()?100:rep&&group.length>1?5:1);
    // 겹친 가게 수는 모서리에 '+n'으로 (보이는 가게 말고 더 있는 수)
    o.dot.querySelector('.mmore')?.remove();
    {const ks=stackKinds(own),key=ks.join();if(o.kinds!==key){o.kinds=key;for(const x of o.dot.querySelectorAll('.pico'))x.remove();o.dot.prepend(...ks.map(pinIcon));o.dot.style.setProperty('--n',ks.length)}o.dot.classList.toggle('multi',ks.length>1)}
@@ -1674,7 +1675,7 @@ function drawPins(){
    const near=o.group||[o],open=tag.hidden&&many.hidden;
    closeTags();
    if(!open)return;
-   o.setZIndex(10);
+   o.setZIndex(100);
    if(near.length<2){fillAvg(av,p.id);tag.hidden=false;fit(tag);return}
    // 많이 겹친 곳은 목록 대신 그 가게들이 보이게 확대. 같은 건물처럼 더 벌어지지 않으면 목록을 보여 줌
    if(near.length>6&&zoomInto(near))return;
@@ -1687,7 +1688,7 @@ function drawPins(){
    many.hidden=false;many.scrollTop=0;fit(many);
   };
   o.content.append(many);o.dot=dot;o.label=name;
-  o.shopId=p.id;o.pos=pos;o.isOpen=()=>!tag.hidden;o.show=()=>{closeTags();tag.hidden=false;o.setZIndex(10);fit(tag)};
+  o.shopId=p.id;o.pos=pos;o.isOpen=()=>!tag.hidden;o.isTop=()=>!tag.hidden||!many.hidden;o.show=()=>{closeTags();tag.hidden=false;o.setZIndex(100);fit(tag)};
   pins.push(o);
  }
  // 지도 위치는 그룹(과 그 그룹의 가게 위치)이 바뀔 때만 다시 맞춤. 종류 버튼·검색은 지도를 건드리지 않음
@@ -4217,7 +4218,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/366;
+const PAGE=/*PAGE*/367;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4938,6 +4939,129 @@ async function baseAsk(){
  await say(ok?'맞췄어요. 다른 폰은 업데이트하고 앱을 열면 똑같이 바뀌어요.':ok===false?'이미 다른 폰을 기준으로 맞춰져 있어요.':'맞추지 못했어요. 인터넷을 확인하고 앱을 다시 열어 주세요.');
  liveSoon();
 }
+// ── 두 폰 똑같이 맞추기 ──
+// 기준 폰(설정에서 '이 폰을 기준으로'를 누른 폰)은 보이는 가게와 지운 가게를 doc.roster에 적고, 다른 폰은 그것에 맞춤.
+// GitHub 키는 두 폰에 다 있을 수 있어서 기준을 고르는 데 쓰지 않음. 지우는 것은 '삭제한 가게'로 옮길 뿐이라 메모·후기·사진은 남음
+let liveClaim=false;
+const liveId=()=>{let v=lget('tomato-live-id');if(!v){v=Math.random().toString(36).slice(2,10);try{localStorage.setItem('tomato-live-id',v)}catch(e){}}return v};
+const visibleIds=()=>{const off=new Set([...(data._removed||[]),...(data._purged||[])]);return [...new Set(everyShop().filter(p=>!off.has(p.id)&&nameOf(p)).map(p=>p.id))].sort()};
+const fieldsOf=d=>Object.fromEntries(LSHOP.filter(f=>d?.[f]!=null).map(f=>[f,d[f]]));
+const sameFields=(a,b)=>liveHash(fieldsOf(a))===liveHash(fieldsOf(b));
+const isBase=id=>BASE.some(b=>b.id===id);
+function itemOf(key){
+ const id=key.slice(2),d=fieldsOf(data[id]);
+ if(key[0]==='i')return d;
+ const s=(data._added||[]).find(a=>a.id===id),back=data._lback?.[id];
+ return s&&{s,d,...(back?{back}:{})};
+}
+// 올려 둔 목록의 가게를 이 폰에 넣음. 이 폰에 적어 둔 것이 있으면 그것이 남음
+function addShared(a){
+ const s={...SHARED.shops?.[a.id]},memo=SHARED.memo?.[a.id];if(memo)s.memo=memo;
+ if(!isBase(a.id)&&!(data._added||[]).some(x=>x.id===a.id))data._added=[...(data._added||[]),structuredClone(a)];
+ data[a.id]={...structuredClone(s),...data[a.id]};
+ data._sync={...data._sync,[a.id]:Object.fromEntries(Object.entries(s).map(([f,v])=>[f,canon(v)]))};
+ liveNew.push(a.id);
+}
+function liveRoster(doc,now){
+ const L=data._live,items=doc.items;let push=false,pulled=false;
+ const live=k=>items[k]&&!items[k].del&&items[k].v!=null;
+ const stamp=(k,x)=>{items[k]={t:Math.max(now,(items[k]?.t||0)+1),n:5,...x};L.t[k]=items[k].t;push=true};
+ const put=(k,v)=>{stamp(k,{v:structuredClone(liveClean(v))});L.h[k]=liveHash(v)};
+ const entry=id=>SHARED?.added?.find(a=>a.id===id);
+ const present=()=>new Set(everyShop().map(p=>p.id));
+ if(liveClaim&&doc.boss?.id!==liveId()){
+  doc.boss={id:liveId(),t:now};delete doc.roster;push=true;
+  // 다른 폰이 기준일 때 여기서 숨겼던 가게는 먼저 되돌림
+  const mineDel=new Set(data._ldel||[]);
+  for(const id of data._rh||[])if(!mineDel.has(id)&&(data._removed||[]).includes(id)){data._removed=data._removed.filter(i=>i!==id);pulled=true}
+  // 다른 폰 기준 때문에 되살아났던 가게는 다시 '삭제한 가게'로
+  for(const id of data._ru||[])if(!(data._removed||[]).includes(id)){data._removed=[...(data._removed||[]),id];pulled=true}
+  data._rh=[];data._ru=[];
+ }
+ const boss=doc.boss?.id===liveId();
+ // 기준 폰이 바뀐 것을 처음 본 폰은 맞추기 전에 백업
+ if(doc.boss&&!boss&&data._boss!==doc.boss.id)autoBackup();
+ if(data._boss!==(doc.boss?.id||undefined)){data._boss=doc.boss?.id;persist2()}
+ if(boss){
+  // 기준 폰: 올려 둔 가게가 여기서만 빠져 있으면 받음 (지웠거나 합친 것 제외)
+  const dead=new Set([...(data._removed||[]),...(data._purged||[]),...(data._gone||[]),...(SHARED?.removed||[])]),mine=present();
+  for(const a of SHARED?.added||[])if(!dead.has(a.id)&&!mine.has(a.id)&&!everyShop().some(p=>isTwin(p,a))){addShared(a);pulled=true}
+  // 올려 둔 내용과 다른데 공유에 아직 없는 가게 정보는 올림
+  for(const [k,v] of liveItems()){
+   if((k[0]!=='a'&&k[0]!=='i')||k in items)continue;
+   const id=k.slice(2),s=SHARED?.shops?.[id];
+   if(k[0]==='a'?entry(id)&&sameFields(v.d,s):sameFields(v,s))continue;
+   put(k,v);
+  }
+ }else if(doc.roster&&doc.roster.by===doc.boss?.id){
+  const R=doc.roster,have=new Set(R.have),gone=new Set(R.gone);
+  // 목록을 적은 뒤에 되살린 것은 다시 숨기지 않음
+  const back=id=>items['x:'+id]?.del&&items['x:'+id].t>R.t;
+  // 1) 기준 폰에 있는데 여기 없거나 숨은 것
+  let mine=present();
+  for(const id of R.have){
+   if(live('x:'+id))continue;
+   const hidden=[data._removed,data._purged,data._gone].some(l=>(l||[]).includes(id))&&!(data._rh||[]).includes(id);
+   if(hidden)data._ru=[...new Set([...(data._ru||[]),id])];
+   for(const k of ['_removed','_purged','_ldel','_dropped'])if((data[k]||[]).includes(id)){data[k]=data[k].filter(i=>i!==id);pulled=true}
+   if(mine.has(id)||data._merged?.[id])continue;
+   if((data._gone||[]).includes(id))data._gone=data._gone.filter(i=>i!==id);
+   if(live('a:'+id)){if(liveApply('a:'+id,structuredClone(items['a:'+id]))){pulled=true;L.h['a:'+id]=liveHash(itemOf('a:'+id));L.t['a:'+id]=items['a:'+id].t}}
+   else{const a=entry(id);if(a){addShared(a);pulled=true;const v=itemOf('a:'+id);if(v){L.h['a:'+id]=liveHash(v)}}}
+  }
+  // 2) 여기에만 보이는 것: 기준 폰에서 지운 것이면 숨기고, 기준 폰이 아직 모르는 것이면 올림
+  const hide=[];
+  for(const id of visibleIds()){
+   if(have.has(id))continue;
+   if(gone.has(id)){
+    if(data._lback?.[id]>R.t){if(!back(id))stamp('x:'+id,{del:true})}
+    else if(!back(id))hide.push(id);
+   }else if(!isBase(id)&&!(('a:'+id) in items)){const v=itemOf('a:'+id);if(v)put('a:'+id,v)}
+  }
+  // 한꺼번에 너무 많이 숨겨야 하면 사고로 보고 그대로 둠
+  if(hide.length&&hide.length<=100){data._removed=[...new Set([...(data._removed||[]),...hide])];data._rh=[...new Set([...(data._rh||[]),...hide])];pulled=true}
+  // 3) 가게 정보가 다르면 공유(없으면 올려 둔 목록) 내용으로
+  if(R.page===PAGE){
+   const off=new Set([...(data._removed||[]),...(data._purged||[])]);mine=present();
+   for(const id of R.have){
+    if(!mine.has(id)||off.has(id))continue;
+    const k=(isBase(id)?'i:':'a:')+id,r=live(k)?items[k]:null,want=r?(k[0]==='i'?r.v:r.v.d):SHARED?.shops?.[id];
+    if(!want||sameFields(data[id],want))continue;
+    const before=liveHash(fieldsOf(data[id]));
+    if(r)liveApply(k,structuredClone(r));
+    else{const x={...data[id]};for(const f of LSHOP){if(want[f]==null)delete x[f];else x[f]=structuredClone(want[f])}data[id]=x}
+    if(liveHash(fieldsOf(data[id]))!==before){pulled=true;const v=itemOf(k);if(v)L.h[k]=liveHash(v)}
+   }
+  }
+ }
+ // 메모·후기: 두 쪽이 다르면 합쳐서 양쪽에 (지운 표시가 있는 것은 그대로 둠)
+ const rkey=x=>x.id||JSON.stringify(stable({...x,photos:undefined}));
+ for(const id of visibleIds()){
+  const d=data[id]||{};
+  let k='m:'+id,r=items[k];const m=d.memo||'';
+  if(!r){if(m.trim())put(k,m)}
+  else if(live(k)&&r.v!==m){
+   const u=!m.trim()?r.v:r.v.includes(m)?r.v:m.includes(r.v)?m:r.v+'\n'+m;
+   if(u!==m){data[id]={...data[id],memo:u};pulled=true}
+   if(u!==r.v)put(k,u);else{L.h[k]=liveHash(u);L.t[k]=r.t}
+  }
+  k='r:'+id;r=items[k];const mine=data[id]?.reviews||[];
+  if(!r){if(mine.length)put(k,mine)}
+  else if(live(k)&&liveHash(r.v)!==liveHash(mine)){
+   const theirs=new Set(r.v.map(rkey)),here=new Map(mine.map(x=>[rkey(x),x]));
+   const u=[...r.v.map(x=>({...x,...(here.get(rkey(x))?.photos?{photos:here.get(rkey(x)).photos}:{})})),...mine.filter(x=>!theirs.has(rkey(x)))];
+   if(liveHash(u)!==liveHash(mine)){data[id]={...data[id],reviews:u};pulled=true}
+   if(liveHash(u)!==liveHash(r.v))put(k,u);else{L.h[k]=liveHash(u);L.t[k]=r.t}
+  }
+ }
+ // 4) 기준 폰: 지금 목록을 적어 둠
+ if(boss){
+  const have=visibleIds(),seen=new Set(have);
+  const gone=[...new Set([...(data._removed||[]),...(data._purged||[]),...(data._gone||[]),...(SHARED?.removed||[])])].filter(id=>!seen.has(id)).sort();
+  if(!doc.roster||doc.roster.page!==PAGE||JSON.stringify([doc.roster.have,doc.roster.gone])!==JSON.stringify([have,gone])){doc.roster={t:now,page:PAGE,have,gone,by:liveId()};push=true}
+ }
+ return {push,pulled};
+}
 let liveBusy=false,liveSha=null,liveTimer=0,liveDirty=false;
 async function liveSync(){
  if(!liveOn())return;
@@ -5018,7 +5142,7 @@ async function liveSync(){
     const lh=has?liveHash(lv):null,mine=known?L.h[key]!==lh:has,r=items[key];
     const newer=r&&r.t>(L.t[key]||0);
     // 처음 맞출 때 가게 정보·그룹은 앱 주인 폰(GitHub 키가 있는 폰)이 기준
-    const ownerWins=!known&&has&&r&&(key[0]==='i'||key[0]==='g')&&!!lget(TOKEN);
+    const ownerWins=!known&&has&&r&&(key[0]==='i'||key[0]==='g')&&(doc.boss?doc.boss.id===liveId():!!lget(TOKEN));
     // 지워졌던 기록을 불러오기 등으로 다시 넣은 경우: 되살린 쪽이 이김 (다시 지워지지 않게)
     const revive=!known&&has&&r?.del&&(key[0]==='p'||key[0]==='l');
     if(!ownerWins&&!revive&&(!mine||(!known&&r))){
@@ -5033,6 +5157,7 @@ async function liveSync(){
     if(has)L.h[key]=lh;else delete L.h[key];
     L.t[key]=now;push=true;
    }
+   if(!edit){const z=liveRoster(doc,now);push=push||z.push;pulled=pulled||z.pulled}
    if(pulled){if(liveDedupe())liveDirty=true;persist2();changedHere=true}
    if(push){
     try{await livePut(tok,pw,got.sha,doc);persist2();liveSha=null}
@@ -5040,6 +5165,7 @@ async function liveSync(){
    }
    // 올린 뒤의 sha를 다시 받아 둠
    try{const g2=await liveGet(tok,pw);liveSha=g2.sha}catch(e){}
+   if(data._boss===liveId())liveClaim=false;
    synced=true;break;
   }
   if(synced&&!liveEditing()&&mergeTwins(true)){persist2();changedHere=true;liveDirty=true}
@@ -5067,6 +5193,8 @@ function liveSoon(){if(!liveOn())return;clearTimeout(liveTimer);liveTimer=setTim
 function liveStatus(msg){
  const b=$('live');if(!b)return;
  $('liveNow').hidden=!liveOn();
+ $('bossRow').hidden=!liveOn();
+ {const mine=!!data._boss&&data._boss===liveId(),k=$('liveBoss');k.disabled=mine;k.textContent=mine?'📌 이 폰이 기준':'📌 이 폰을 기준으로'}
  if(!liveOn()){b.textContent='실시간 공유 켜기';$('liveAt').textContent='';return}
  b.textContent='실시간 공유 끄기';
  const at=Number(lget('tomato-live-at')),d=new Date(at),two=n=>String(n).padStart(2,'0');
@@ -5137,6 +5265,14 @@ $('liveNow').onclick=async()=>{
  const t=$('liveAt').textContent;
  if(/켜짐/.test(t))say('동기화했어요.');
  else say(t||'동기화하지 못했어요.');
+};
+$('liveBoss').onclick=async()=>{
+ if(!await ask('이 폰의 가게 목록을 기준으로 할까요?\n다른 폰이 이 폰과 똑같아져요.\n내 폰에서만 눌러 주세요.','기준으로'))return;
+ const k=$('liveBoss');k.disabled=true;k.textContent='맞추는 중…';
+ for(let i=0;i<40&&liveBusy;i++)await new Promise(r=>setTimeout(r,250));
+ liveClaim=true;liveSha=null;await liveSync();
+ const ok=!liveClaim&&data._boss===liveId();liveClaim=false;liveStatus();
+ say(ok?'이 폰이 기준이에요.\n다른 폰은 앱을 열면 똑같이 맞춰져요.':'맞추지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.');
 };
 liveStatus();
 setInterval(()=>{if(!document.hidden)liveSync()},30000);

@@ -984,8 +984,7 @@ body :is(#rec,.editor) .ptrow .tpen svg{width:16px;height:16px}
 <p class="addr">내 가게 정보를 모두에게 보내요. 앱 주인 전용이에요.</p>
 <div class="acts"><button type="button" id="upl">GitHub에 올리기</button></div></div>
 <div class="backup"><h2>🤝 실시간 공유<small id="liveAt"></small></h2>
-<div class="acts"><button type="button" id="live">실시간 공유 켜기</button><button type="button" id="liveNow" hidden>🔄 동기화</button></div>
-<div class="acts" id="bossRow" style="margin-top:8px" hidden><button type="button" id="liveBoss">📌 이 폰을 기준으로</button></div></div>
+<div class="acts"><button type="button" id="live">실시간 공유 켜기</button><button type="button" id="liveNow" hidden>🔄 동기화</button></div></div>
 <div class="lastrow"><button type="button" id="quit">앱 나가기</button><button type="button" id="wipe">앱 초기화</button></div>
 </section>
 </main>
@@ -4218,7 +4217,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/367;
+const PAGE=/*PAGE*/368;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -5193,8 +5192,6 @@ function liveSoon(){if(!liveOn())return;clearTimeout(liveTimer);liveTimer=setTim
 function liveStatus(msg){
  const b=$('live');if(!b)return;
  $('liveNow').hidden=!liveOn();
- $('bossRow').hidden=!liveOn();
- {const mine=!!data._boss&&data._boss===liveId(),k=$('liveBoss');k.disabled=mine;k.textContent=mine?'📌 이 폰이 기준':'📌 이 폰을 기준으로'}
  if(!liveOn()){b.textContent='실시간 공유 켜기';$('liveAt').textContent='';return}
  b.textContent='실시간 공유 끄기';
  const at=Number(lget('tomato-live-at')),d=new Date(at),two=n=>String(n).padStart(2,'0');
@@ -5265,14 +5262,6 @@ $('liveNow').onclick=async()=>{
  const t=$('liveAt').textContent;
  if(/켜짐/.test(t))say('동기화했어요.');
  else say(t||'동기화하지 못했어요.');
-};
-$('liveBoss').onclick=async()=>{
- if(!await ask('이 폰의 가게 목록을 기준으로 할까요?\n다른 폰이 이 폰과 똑같아져요.\n내 폰에서만 눌러 주세요.','기준으로'))return;
- const k=$('liveBoss');k.disabled=true;k.textContent='맞추는 중…';
- for(let i=0;i<40&&liveBusy;i++)await new Promise(r=>setTimeout(r,250));
- liveClaim=true;liveSha=null;await liveSync();
- const ok=!liveClaim&&data._boss===liveId();liveClaim=false;liveStatus();
- say(ok?'이 폰이 기준이에요.\n다른 폰은 앱을 열면 똑같이 맞춰져요.':'맞추지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.');
 };
 liveStatus();
 setInterval(()=>{if(!document.hidden)liveSync()},30000);

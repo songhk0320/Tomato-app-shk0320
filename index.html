@@ -351,6 +351,8 @@ body .info .irow .call img{width:14px;height:14px;margin-right:3px}
 .mark .tag{left:calc(100% + 9px);right:auto;transform:translateY(-50%);width:max-content;min-width:130px;max-width:220px;padding:6px 8px;border-radius:10px}
 .mark .tag::before{content:'';position:absolute;left:-6px;top:50%;width:10px;height:10px;transform:translateY(-50%) rotate(45deg);background:var(--card);border-left:1px solid var(--line);border-bottom:1px solid var(--line)}
 .mark .tag .head{gap:8px;justify-content:space-between}
+.mark .tag.left{left:auto;right:calc(100% + 9px)}
+.mark .tag.left::before{left:auto;right:-6px;border:0;border-right:1px solid var(--line);border-top:1px solid var(--line)}
 body .mark .tag .head button:first-child{flex:none;min-height:0;padding:0;font-size:13px;line-height:20px;white-space:nowrap}
 body .mark .tag .check{width:18px;height:18px;min-height:0;font-size:10px}
 .mark .tag .badges{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-top:4px}
@@ -1445,6 +1447,7 @@ function closeTags(){
  for(const b of [$('locate'),$('full'),$('plain')])b.style.visibility='';
  for(const x of document.querySelectorAll('.tag'))x.hidden=true;
  for(const x of pins)x.setZIndex(1);
+ for(const x of document.querySelectorAll('.tag.left'))x.classList.remove('left');
 }
 // 홈 지도 핀은 흰 동그라미 안에 종류 아이콘. 폰마다 이모지 그림의 여백이 달라서, 실제로 칠해진 부분을 재어 동그라미 한가운데에 맞춘 그림으로 만들어 씀
 const kindIcon=k=>(TYPES.find(t=>t[0]===k)||TYPES[0])[1].split(' ')[0];
@@ -1473,10 +1476,13 @@ document.addEventListener('click',e=>{if(!e.target.closest('.mark,#nav'))closeTa
 // 말풍선은 늘 동그라미 오른쪽에 뜨고, 지도 밖으로 잘리면 지도를 옮겨서 보여 줌
 // 지도에서 영업중·휴무·종료 표시를 끄고 종류(디저트·식당·가봤어요) 색만 보기. 이 휴대폰에만 저장
 let plain=false;try{plain=localStorage.getItem('tomato-plain')==='1'}catch(e){}
-function fit(tag){
- const m=$('map').getBoundingClientRect(),r=tag.getBoundingClientRect();
- const dx=Math.max(0,r.right-(m.right-6));
- const dy=r.top<m.top+6?r.top-(m.top+6):Math.max(0,r.bottom-(m.bottom-6));
+function fit(tag,keep){
+ tag.classList.remove('left');
+ const m=$('map').getBoundingClientRect();let r=tag.getBoundingClientRect();
+ // 가게를 한가운데 둔 채 띄울 때는 오른쪽이 모자라면 왼쪽에 띄움
+ if(keep&&r.right>m.right-6){tag.classList.add('left');r=tag.getBoundingClientRect()}
+ const dx=keep?0:Math.max(0,r.right-(m.right-6));
+ const dy=keep?0:r.top<m.top+6?r.top-(m.top+6):Math.max(0,r.bottom-(m.bottom-6));
  if(dx||dy)map.panBy?.(Math.ceil(dx),Math.round(dy));
  // 말풍선을 가리는 지도 버튼은 잠깐 숨김
  for(const b of [$('locate'),$('full'),$('plain')]){
@@ -1520,32 +1526,46 @@ function applyStacks(){
  const near=at.map(a=>{const cx=Math.floor(a[0]/14),cy=Math.floor(a[1]/14),n=[];
   for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++)for(const j of cells.get(cell(x,y))||[])if(Math.hypot(at[j][0]-a[0],at[j][1]-a[1])<14)n.push(j);
   return n.sort((p,q)=>p-q)});
- const left=new Set(pins.map((o,i)=>i));
+ const left=new Set(pins.map((o,i)=>i)),cnt=near.map(n=>n.length);
+ // 가게마다 휴무·영업 여부는 한 번만 계산
+ const shutM=new Map(),openM=new Map();
+ const shutOf=id=>{let v=shutM.get(id);if(v===undefined)shutM.set(id,v=closedToday(id)||statusOf(id)[0]==='end');return v};
+ const openOf=id=>{let v=openM.get(id);if(v===undefined)openM.set(id,v=isOpen(id));return v};
+ // 지도 밖으로 한참 벗어난 동그라미는 올리지 않음 (지도를 옮기고 나면 다시 올림)
+ const W=$('map').clientWidth||400,H=$('map').clientHeight||600,inView=a=>a[0]>-1.5*W&&a[0]<2.5*W&&a[1]>-1.5*H&&a[1]<2.5*H;
  while(left.size){
   // 주변에 가장 많이 겹친 동그라미를 대표로 삼음
-  let top=-1,same=[];
-  for(const i of left){const n=near[i].filter(j=>left.has(j));if(n.length>=same.length){top=i;same=n}}
+  let top=-1,most=0;
+  for(const i of left)if(cnt[i]>=most){top=i;most=cnt[i]}
+  const same=near[top].filter(j=>left.has(j));
   const chosen=same.find(j=>pins[j]===focused);if(chosen!==undefined)top=chosen;
   const group=same.map(j=>pins[j]),ids=group.map(o=>o.shopId);
-  for(const j of same){
-   left.delete(j);
-   const o=pins[j],rep=j===top,own=rep?ids:[o.shopId];
-   o.group=group;
+  for(const j of same){left.delete(j);for(const k of near[j])cnt[k]--}
+  for(const j of same){const o=pins[j];o.group=group;o.rep=j===top;o.ids=o.rep?ids:[o.shopId]}
+ }
+ // 묶여서 가려지는 가게와 화면 밖 가게는 지도에서 내림 (말풍선이 열린 것은 둠). 겹쳐 보이는 앞뒤 순서는 가게 순서 그대로
+ const want=pins.map((o,i)=>o.isTop()||o.rep&&inView(at[i]));
+ pins.forEach((o,i)=>{if(!want[i])o.setMap(null)});
+ let moved=false;
+ pins.forEach((o,i)=>{if(!want[i])return;if(!o.on){o.setMap(map);moved=true}else if(moved){o.setMap(null);o.setMap(map)}});
+ pins.forEach((o,i)=>{
+  if(want[i]){
+   const rep=o.rep,own=o.ids,group=o.group;
    o.dot.style.visibility=rep?'':'hidden';
    o.dot.parentNode.classList.toggle('pcover',!rep);
-   o.setZIndex(o.isTop?.()?100:rep&&group.length>1?5:1);
+   o.setZIndex(o.isTop()?100:rep&&group.length>1?5:1);
    // 겹친 가게 수는 모서리에 '+n'으로 (보이는 가게 말고 더 있는 수)
    o.dot.querySelector('.mmore')?.remove();
-   {const ks=stackKinds(own),key=ks.join();if(o.kinds!==key){o.kinds=key;for(const x of o.dot.querySelectorAll('.pico'))x.remove();o.dot.prepend(...ks.map(pinIcon));o.dot.style.setProperty('--n',ks.length)}o.dot.classList.toggle('multi',ks.length>1)}
+   {const ks=stackKinds(own,plain?()=>false:shutOf),key=ks.join();if(o.kinds!==key){o.kinds=key;for(const x of o.dot.querySelectorAll('.pico'))x.remove();o.dot.prepend(...ks.map(pinIcon));o.dot.style.setProperty('--n',ks.length)}o.dot.classList.toggle('multi',ks.length>1)}
    if(own.length>1)o.dot.append(el('span',{className:'mmore'},`+${own.length-1}`));
    o.dot.parentNode.classList.toggle('stack',group.length>1);
    // 묶인 가게 중 하나라도 영업중이면 반짝임
-   o.dot.classList.toggle('open',!plain&&own.some(isOpen));
-   paintMix(o.dot,own,plain?()=>false:undefined);
+   o.dot.classList.toggle('open',!plain&&own.some(openOf));
+   paintMix(o.dot,own,plain?()=>false:shutOf);
   }
- }
+ });
  // 가까이 붙은 동그라미끼리는 눌리는 여유 영역이 서로의 한가운데를 덮지 않게 줄임 (겹친 곳이 잘 안 눌리던 문제)
- const reps=pins.map((o,i)=>o.dot.style.visibility!=='hidden'?i:-1).filter(i=>i>=0);
+ const reps=pins.map((o,i)=>o.on&&o.rep?i:-1).filter(i=>i>=0);
  for(const i of reps){
   let d=99;for(const j of reps)if(j!==i)d=Math.min(d,Math.hypot(at[i][0]-at[j][0],at[i][1]-at[j][1]));
   // 묶음(+n) 동그라미는 더 넓게 잡히고 다른 동그라미보다 위에 둠. 서로 가까우면 가운데 선(절반)까지만
@@ -1642,6 +1662,67 @@ function fillAvg(box,id){
  box.hidden=!rs.length;
  box.replaceChildren(...(rs.length?[el('b',{},'★ '+(rs.reduce((a,n)=>a+n,0)/rs.length).toFixed(1))]:[]));
 }
+// 가게마다 가벼운 자리만 잡아 두고, 지도에 실제로 보이는 동그라미만 만들어 올림. 말풍선 속은 누를 때 채움
+function makePin(p,pos){
+ const name=nameOf(p)||'이름을 모르는 가게';
+ let ov=null,dot=null,content=null,tag=null,many=null,av=null,on=false,filled=false,z=1;
+ const o={shopId:p.id,pos,label:name,get dot(){return dot},get content(){return content},get on(){return on}};
+ const paint=()=>{
+  const rest=!plain&&closedToday(p.id),st=statusOf(p.id)[0];
+  dot.classList.toggle('rest',rest);dot.classList.toggle('ended',!plain&&st==='end');
+  dot.setAttribute('aria-label',rest?name+' 오늘 휴무':!plain&&st==='end'?name+' 영업 종료':name);
+ };
+ const make=()=>{
+  if(ov)return;
+  tag=el('div',{className:'tag',hidden:true});many=el('div',{className:'tag many',hidden:true});
+  dot=el('button',{type:'button',className:'pin '+typeOf(p.id)},pinIcon(typeOf(p.id)));dot.dataset.pin=p.id;
+  content=el('div',{className:'mark'},dot,el('span',{className:'pname',textContent:name}),tag,many);
+  ov=new kakao.maps.CustomOverlay({position:pos,content});ov.setZIndex(z);
+  tapThrough(content);
+  // 겹친 동그라미를 누르면 가게 목록을 먼저 보여 주고, 고르면 그 가게 말풍선을 띄움
+  dot.onclick=()=>{
+   applyStacks();
+   const near=o.group||[o],open=tag.hidden&&many.hidden;
+   closeTags();
+   if(!open)return;
+   o.setZIndex(100);
+   if(near.length<2){fill();fillAvg(av,p.id);tag.hidden=false;fit(tag);return}
+   // 많이 겹친 곳은 목록 대신 그 가게들이 보이게 확대. 같은 건물처럼 더 벌어지지 않으면 목록을 보여 줌
+   if(near.length>6&&zoomInto(near))return;
+   // 목록은 늘 가나다순
+   const list=[...near].sort((a,b)=>a.label.localeCompare(b.label,'ko'));
+   const off=id=>!plain&&(closedToday(id)||statusOf(id)[0]==='end');
+   many.replaceChildren(...list.map(x=>el('button',{type:'button',onclick:()=>zoomTo(x)},pinIcon(typeOf(x.shopId)+(off(x.shopId)?' off':'')),el('span',{className:'lbl'},x.label),...(!plain&&isOpen(x.shopId)?[el('em',{className:'spark'},'✦')]:[]))));
+   for(const [i,x] of list.entries())many.children[i].firstChild.classList.toggle('open',!plain&&isOpen(x.shopId));
+   // 목록이 지도보다 길면 지도가 멀리 밀려나므로 높이를 정하고 안에서 넘겨 봄
+   many.style.maxHeight=Math.max(120,Math.min(240,$('map').clientHeight-24))+'px';
+   many.hidden=false;many.scrollTop=0;fit(many);
+  };
+ };
+ // 동그라미를 누르면 옆에 이름과 체크 버튼이 뜸. 이름을 누르면 아래 카드로 이동
+ const fill=()=>{
+  if(filled)return;filled=true;
+  const go=()=>{tagWas=p.id;closeTags();goShop(p.id)};
+  const label=el('button',{type:'button',textContent:name,onclick:go});
+  const check=el('button',{type:'button',className:'check',textContent:'✓'});check.setAttribute('aria-label','가봤어요');
+  // 체크는 가게 탭에만 초록으로 나타나고, 지도 핀 색은 바뀌지 않음
+  const mark=()=>{const y=!!data[p.id]?.done;check.classList.toggle('on',y);check.setAttribute('aria-pressed',y)};
+  mark();
+  check.onclick=()=>{save(p.id,{done:!data[p.id]?.done});mark();draw(false);countStacks()};
+  av=el('div',{className:'avg'});fillAvg(av,p.id);
+  tag.append(el('div',{className:'head'},label,check),av,badge(p.id),...(data[p.id]?.memo?.trim()?[el('p',{className:'tagnote'},data[p.id].memo.trim())]:[]),
+   el('button',{type:'button',className:'go',onclick:go},'매장 바로가기 →'));
+ };
+ o.setMap=m=>{
+  if(m){make();if(!on){paint();ov.setMap(m);on=true}}
+  else if(on){ov.setMap(null);on=false}
+ };
+ o.setZIndex=v=>{z=v;ov?.setZIndex(v)};
+ o.isOpen=()=>!!tag&&!tag.hidden;o.isTop=()=>!!tag&&(!tag.hidden||!many.hidden);
+ // keep: 지도를 옮기지 않고(가게를 한가운데 둔 채) 말풍선만 띄움
+ o.show=keep=>{closeTags();make();fill();tag.hidden=false;o.setMap(map);applyStacks();o.setZIndex(100);fit(tag,keep)};
+ return o;
+}
 function drawPins(){
  if(!map)return;
  pins.forEach(o=>o.setMap(null));pins=[];
@@ -1649,46 +1730,7 @@ function drawPins(){
  for(const p of shown()){
   const f=found[p.id];if(!f||!passes(p))continue;
   const pos=new kakao.maps.LatLng(f.y,f.x);bounds.extend(pos);
-  // 동그라미를 누르면 옆에 이름과 체크 버튼이 뜸. 이름을 누르면 아래 카드로 이동
-  const name=nameOf(p)||'이름을 모르는 가게';
-  const label=el('button',{type:'button',textContent:name,onclick:()=>{tagWas=p.id;closeTags();goShop(p.id)}});
-  const check=el('button',{type:'button',className:'check',textContent:'✓'});check.setAttribute('aria-label','가봤어요');
-  const av=el('div',{className:'avg'});fillAvg(av,p.id);
-  const tag=el('div',{className:'tag',hidden:true},el('div',{className:'head'},label,check),av,badge(p.id),...(data[p.id]?.memo?.trim()?[el('p',{className:'tagnote'},data[p.id].memo.trim())]:[]),
-   el('button',{type:'button',className:'go',onclick:()=>{tagWas=p.id;closeTags();goShop(p.id)}},'매장 바로가기 →'));
-  const dot=el('button',{type:'button',className:'pin '+typeOf(p.id)},pinIcon(typeOf(p.id)));
-  const rest=!plain&&closedToday(p.id);dot.classList.toggle('rest',rest);
-  dot.setAttribute('aria-label',rest?name+' 오늘 휴무':name);
-  dot.dataset.pin=p.id;paintEnded(dot);
-  // 체크는 가게 탭에만 초록으로 나타나고, 지도 핀 색은 바뀌지 않음
-  const paint=()=>{const on=!!data[p.id]?.done;check.classList.toggle('on',on);check.setAttribute('aria-pressed',on)};
-  paint();
-  check.onclick=()=>{save(p.id,{done:!data[p.id]?.done});paint();draw(false);countStacks()};
-  const content=el('div',{className:'mark'},dot,el('span',{className:'pname',textContent:name}),tag);
-  const o=new kakao.maps.CustomOverlay({map,position:pos,content});
-  o.content=content;tapThrough(content);
-  // 겹친 동그라미를 누르면 가게 목록을 먼저 보여 주고, 고르면 그 가게 말풍선을 띄움
-  const many=el('div',{className:'tag many',hidden:true});
-  dot.onclick=()=>{
-   applyStacks();
-   const near=o.group||[o],open=tag.hidden&&many.hidden;
-   closeTags();
-   if(!open)return;
-   o.setZIndex(100);
-   if(near.length<2){fillAvg(av,p.id);tag.hidden=false;fit(tag);return}
-   // 많이 겹친 곳은 목록 대신 그 가게들이 보이게 확대. 같은 건물처럼 더 벌어지지 않으면 목록을 보여 줌
-   if(near.length>6&&zoomInto(near))return;
-   // 목록은 늘 가나다순
-   const list=[...near].sort((a,b)=>a.label.localeCompare(b.label,'ko'));
-   many.replaceChildren(...list.map(x=>el('button',{type:'button',onclick:()=>zoomTo(x)},pinIcon(typeOf(x.shopId)+(/\b(rest|ended)\b/.test(x.dot.className)?' off':'')),el('span',{className:'lbl'},x.label),...(!plain&&isOpen(x.shopId)?[el('em',{className:'spark'},'✦')]:[]))));
-   for(const [i,x] of list.entries())many.children[i].firstChild.classList.toggle('open',!plain&&isOpen(x.shopId));
-   // 목록이 지도보다 길면 지도가 멀리 밀려나므로 높이를 정하고 안에서 넘겨 봄
-   many.style.maxHeight=Math.max(120,Math.min(240,$('map').clientHeight-24))+'px';
-   many.hidden=false;many.scrollTop=0;fit(many);
-  };
-  o.content.append(many);o.dot=dot;o.label=name;
-  o.shopId=p.id;o.pos=pos;o.isOpen=()=>!tag.hidden;o.isTop=()=>!tag.hidden||!many.hidden;o.show=()=>{closeTags();tag.hidden=false;o.setZIndex(100);fit(tag)};
-  pins.push(o);
+  pins.push(makePin(p,pos));
  }
  // 지도 위치는 그룹(과 그 그룹의 가게 위치)이 바뀔 때만 다시 맞춤. 종류 버튼·검색은 지도를 건드리지 않음
  const gl=ALL.filter(p=>inGroup(p)&&found[p.id]),key=group+'|'+gl.map(p=>p.id).sort().join();
@@ -2698,6 +2740,7 @@ function groupSelect(id){
  btn2.setAttribute('aria-label','그룹');
  return el('div',{className:'gsel'},'📁 그룹 ',btn2);
 }
+let listDirty=true,listLater=false;
 function draw(move=true){
  refresh();keepGone();
  drawGroups();
@@ -2712,7 +2755,8 @@ function draw(move=true){
  ($('listq').closest('.clr')||$('listq')).hidden=picking;document.querySelector('#listView>.mini').hidden=picking;
  $('shopSort').onchange=()=>{data._sort=Number($('shopSort').value)||undefined;persist();draw();drawPins()};
  if(solo&&!ALL.some(p=>p.id===solo))solo=null;
- $('list').replaceChildren(...(gmode==='pick'?[]:solo?ALL.filter(p=>p.id===solo):shown()).map(p=>{
+ listDirty=$('listView').hidden;
+ if(!listDirty)$('list').replaceChildren(...(gmode==='pick'?[]:solo?ALL.filter(p=>p.id===solo):shown()).map(p=>{
   const d=data[p.id]||{},name=nameOf(p),f=found[p.id];
   // 이름을 누르면 지도에서 보여 주고, 꺾쇠를 누르면 접고 펼침. 검색 결과는 접힌 채로 보여 주고, 검색 중에 펼친 것은 저장하지 않음
   const fold=menuq?!qopen.has(p.id):folded(p.id);
@@ -3132,8 +3176,15 @@ function goBack(){
 // 지도를 이전 위치로 되돌림. 이미 그 자리면 지도를 건드리지 않음 (깜빡임 방지)
 function putMap(l,c){
  if(map.getLevel()!==l)map.setLevel(l);
- const o=map.getCenter();if(Math.abs(o.getLat()-c.getLat())>1e-7||Math.abs(o.getLng()-c.getLng())>1e-7)map.setCenter(c);
+ map.setCenter(c);
 }
+// 화면이 뒤늦게 자리를 잡아도 그 가게가 한가운데 있게 함. 손으로 지도를 만지면 그만둠
+let centerHold=null;
+function centerOn(pos){
+ centerHold=pos;map.setCenter(pos);
+ for(const t of [60,300,800])setTimeout(()=>{if(centerHold===pos&&!$('mapView').hidden){map.relayout();map.setCenter(pos);countStacks()}},t);
+}
+for(const t of ['touchstart','mousedown','wheel'])$('map').addEventListener(t,()=>centerHold=null,{passive:true,capture:true});
 // 탭마다 보던 화면(스크롤, 지도 위치, 열어 둔 말풍선)을 기억
 const tabY={};
 let stay=null;
@@ -3148,6 +3199,7 @@ function view(name){
  if(isFull())fullMap(false);
  if(name!=='addView'){addGroup='';addPlan=null}
  for(const v of ['mapView','listView','addView','starView','recView','moreView'])$(v).hidden=v!==name;
+ if(name==='listView'&&listDirty&&!listLater)draw(false);
  if(name==='recView')renderRec();
  if(name==='starView')drawStars();
  for(const b of $('nav').children)b.setAttribute('aria-pressed',b.dataset.view===(name==='addView'?'listView':name==='recView'?'moreView':name));
@@ -3155,7 +3207,12 @@ function view(name){
  document.documentElement.style.setProperty('--navh',$('nav').offsetHeight+8+'px');
  if(name==='mapView'&&map){
   map.relayout();drawPins();
-  if(from!==name&&stay&&stay.key===fitKey){putMap(stay.l,stay.c);pins.find(o=>o.shopId===stay.open)?.show()}
+  centerHold=null;
+  if(from!==name&&stay&&stay.key===fitKey){
+   const at=pins.find(o=>o.shopId===stay.open);
+   putMap(stay.l,at?at.pos:stay.c);
+   if(at){centerOn(at.pos);at.show(true)}
+  }
  }
  tagWas=null;
  scrollTo(0,from===name?0:tabY[name]||0);
@@ -3196,7 +3253,7 @@ function setQuery(v){
 for(const i of [$('menuq'),$('listq')])i.oninput=()=>setQuery(i.value);
 function goShop(id){
  mark();
- view('listView');
+ listLater=true;view('listView');listLater=false;
  // 메뉴·메모 검색 중이면 검색 결과를 그대로 두고 그 가게만 펼쳐서 감. 가게 이름 검색이나 검색이 없을 때는 그 가게 하나만 보여 줌
  const words=!!menuq&&shown().some(p=>matches(p).length||norm(data[p.id]?.memo||'').includes(menuq));
  solo=words?null:id;gmode=null;
@@ -3212,8 +3269,8 @@ function showOnMap(id){
  if(!map||!f){say(map?'지도에서 위치를 못 찾은 가게예요.':'지도에 연결된 뒤에 눌러 주세요.');return}
  if(!passes({id})){picked.kind=picked.time='';paintFilter()}
  mark();view('mapView');
- map.setLevel(2);map.setCenter(new kakao.maps.LatLng(f.y,f.x));
- setTimeout(()=>pins.find(o=>o.shopId===id)?.show(),200);
+ map.setLevel(2);centerOn(new kakao.maps.LatLng(f.y,f.x));
+ setTimeout(()=>pins.find(o=>o.shopId===id)?.show(true),200);
 }
 function jumpToHit(input){
  input.blur();
@@ -3590,7 +3647,7 @@ function tapThrough(content){
   if(hit&&t&&pins.some(o=>o.dot===hit)){
    let best=null,bd=22;
    for(const o of pins){
-    if(o.dot.style.visibility==='hidden')continue;
+    if(!o.dot||o.on===false||o.dot.style.visibility==='hidden')continue;
     const r=o.dot.getBoundingClientRect(),d=Math.hypot(t.clientX-(r.left+r.width/2),t.clientY-(r.top+r.height/2));
     if(d<bd){bd=d;best=o}
    }
@@ -4207,7 +4264,7 @@ if(groups().includes(last.group))group=last.group;
 if(last.q)setQuery(last.q);
 solo=last.solo||null;draw();
 view(last.tab||'mapView');
-if(window.ResizeObserver)new ResizeObserver(()=>{map?.relayout();countStacks()}).observe($('map'));
+if(window.ResizeObserver)new ResizeObserver(()=>{if(!map||!$('map').clientHeight)return;const c=centerHold||map.getCenter?.();map.relayout();if(c)map.setCenter(c);countStacks()}).observe($('map'));
 $('kw').value=last.kw||'';
 scrollTo(0,last.y||0);
 trailOn=true;
@@ -4217,7 +4274,7 @@ const dayNow=()=>new Date().toLocaleDateString('sv');
 const snoozed=()=>{try{return localStorage.getItem(SNOOZE)===dayNow()}catch(e){return false}};
 const snooze=()=>{try{localStorage.setItem(SNOOZE,dayNow())}catch(e){}};
 // 열리자마자: 버전 번호만 먼저 확인해 묻고, 화면 파일은 앱이 뒤에서 받음
-const PAGE=/*PAGE*/368;
+const PAGE=/*PAGE*/369;
 // 강제 덮어쓰기: 이 번호보다 낮은 값을 가진 앱은 한 번, 올린 가게 정보(메뉴·정보·그룹·후기 메모)로 덮음. '가봤어요'는 그대로
 const FORCE=257;
 const PEND='tomato-update-pending',SOURCE='https://raw.githubusercontent.com/songhk0320/Tomato-app-shk0320/main/';
@@ -4452,7 +4509,7 @@ const RECPW='tomato-rec-pw',RECFILE='records.enc.json';
 const RECKEYS=['_logs','_plans','_lfolders','_pfolders'];
 const records=()=>Object.fromEntries(RECKEYS.map(k=>[k,data[k]||[]]));
 const b64=a=>{let t='';for(let i=0;i<a.length;i+=8192)t+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(t)};
-const unb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+const unb64=t=>{const s=atob(t),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
 const hex=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 async function recKey(pw,salt){
  const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
@@ -4686,7 +4743,7 @@ $('wipe').onclick=wipeAll;
 // ── 실시간 공유: 둘이 계획·먹은 기록·가게 후기 메모를 같이 고침 ──
 // GitHub의 live.enc.json 한 파일을 둘이 비밀번호로 잠가서 씀. 항목마다 마지막에 고친 쪽이 이김.
 // 바뀐 것은 3초 뒤, 그 밖에는 30초마다 확인. 고치는 중인 화면은 건드리지 않고 끝난 뒤에 반영함. 폴더·가봤어요·사진은 각자 폰 것.
-const LIVETOKEN='tomato-live-token',LIVEPW='tomato-live-pw',LIVEFILE='live.enc.json';
+const LIVETOKEN='tomato-live-token',LIVEPW='tomato-live-pw',LIVEFILE='live2.enc.json',OLDLIVE='live.enc.json';
 const lget=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
 const liveTok=()=>lget(LIVETOKEN)||lget(TOKEN),livePw=()=>lget(LIVEPW),liveOn=()=>!!(liveTok()&&livePw());
 const RECKEY='z:rec',LKEY={p:'_plans',l:'_logs'},LSHOP=['name','type','menu','menuDate','info','group','also'],liveNew=[];let liveXN=0;
@@ -4735,17 +4792,19 @@ function liveItems(){
  // 완전히 지운 가게(_gone)도 '지움'을 계속 알림. 빠뜨리면 상대 폰에서 되살아남
  const here=new Set((data._added||[]).map(a=>a.id));
  for(const id of data._ldel||[])if((data._removed||[]).includes(id)||((data._gone||[]).includes(id)&&!here.has(id)))m.set('x:'+id,1);
+ const ids=new Set(everyShop().map(p=>p.id));
  for(const id of Object.keys(data)){
-  if(id.startsWith('_')||!everyShop().some(p=>p.id===id))continue;
+  if(id.startsWith('_')||!ids.has(id))continue;
   if(data[id]?.memo?.trim())m.set('m:'+id,data[id].memo);
   if(data[id]?.reviews?.length)m.set('r:'+id,data[id].reviews);
  }
  return m;
 }
 const liveEditing=()=>!!(document.querySelector('.dlg,.picker,.editor,.rform,.viewer')||recState.form||rv||editShop||infoForm||document.activeElement?.matches?.('input,textarea'));
-async function liveGet(tok,pw){
- const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${LIVEFILE}?ref=main&t=${Date.now()}`,{cache:'no-store',headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'}});
- if(r.status===404)return {sha:null,doc:{items:{}}};
+async function liveGet(tok,pw,file=LIVEFILE){
+ const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${file}?ref=main&t=${Date.now()}`,{cache:'no-store',headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'}});
+ // 새 파일이 아직 없으면 예전 파일의 내용으로 시작함
+ if(r.status===404){if(file!==LIVEFILE)return {sha:null,doc:{items:{}}};const o=await liveGet(tok,pw,OLDLIVE);delete o.doc.v2;delete o.doc.pres;return {sha:null,doc:o.doc}}
  if(!r.ok)throw Object.assign(new Error('github'),{status:r.status});
  const j=await r.json();
  let doc;
@@ -4762,6 +4821,7 @@ async function livePut(tok,pw,sha,doc){
  const content=b64(new TextEncoder().encode(await lock(pw,JSON.stringify(doc))));
  const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${LIVEFILE}`,{method:'PUT',headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'},body:JSON.stringify({message:'실시간 공유',content,branch:'main',...(sha?{sha}:{})})});
  if(!r.ok)throw Object.assign(new Error('github'),{status:r.status});
+ try{return (await r.json()).content?.sha||null}catch(e){return null}
 }
 // 받은 항목을 내 폰에 넣음. 이미 있는 계획·기록은 그 자리에서 바꿔서, 열어 둔 화면이 끊기지 않게 함
 const GNEW=new Set('umxn7h7mj umy34hrou n1499370488 n1353159153 n1976435825 n1630622310 n11717172 n789452247 n1368859404 n1144160180 n1221155725 n1278131951 n1953533029 n1036752610 n34589988 n1498769920 n37754829 n940362236 n13297601 n719671924 n1682617835 n66343890 n1243232822 n1241259126 n1820801841 n1769965935 n1670460590 n1492353538 n1488240267 n38321826 n1880831064 n1323809160 n1774904834 n18290263 n1307688929 n301737134 n1936959434 n1378353222 n20601185 n1104849556 n1918538733 n1810968743 n37392455 n1881104884 n1402787676 n1484544973 n1618703923 n1542421647 n1011032056 n265690507 n1190100413 n19873846 n1783455487 n1574452415 n32050558 n1943064860 n1016963524 n37392043 n17096147 n1609005172 n36513874 n18297828 n20505879 n1316993271 n1970171727 n11599401 n11851611 n1373094514 n13167124 n20370444 n38454061 n17328590 n1036568035 n11888201 n1614602707 n218323685 n1155244610 n1244858816 n1414875767 n37049499 n1066050356 n34331153 n1251099172 n1591589616 n1736757601 n1706545859 n605129155 n62520424 n1800229739 n1118587146 n1925500650 n1809325136 n1100882698 n1473580277 n1010286901 n1891475956 n1512499289 n1268688244 n1648035173 n1182534054 n1907674475 n1872080887 n38562906 n1972996946 n301212112 n1762730414 n1721462056 n16784383 n17299019 n1693410528 n31125354 n35494453 n1312707678 n1036338304 n32999406 n1271481685 n1779850222 n1883007554 n1433225492 n1136364830 n1262816171 n2010927169 n1494824379 n1351510034 n1280807346 n1673095126 n1057752207 n13354822 n15988148 n19627706 n16784978 n1156844790 n1210725180 n1878671050 n861252845 n1497518670 n1662682913 n1001048177 n1379616099 n1297779667 n1102467033 n1484031983 n1821633311 n1212048604 n1989931371 n1121118302 n2027592856 n1330174663 n17128102 n17040781 n1910214683 n791196398 n1280763244 n1805746308 n1267181986 n2037910322 n1581411901 n2002573717 n15009189 n21806955 n1404651453 n1403439165 n1583494794 n1891144989 n1261616460 n16963218 n32980240 n1280056785 n1707064035 n1268386316 n1242460022 n38648282 n1270792917 n1235275442 n1808905912 n1221613834 n1383309426 n1880019977 n2087613980 n1010637107 n1192795096 n32271214 n36237317 n1048553480 n1955164933 n13436980 n1592126001 n1814027113 n1484807451 n1953813870 n37992138 n1772013319 n1753309213 n17356590 n1989791802 n1708141355 n1680896569 n1051057845 n1182677835 n1906678297 n1647386897 n1982648045 n2011667728 n2023163929 n1307802244 n1228676641 n1813745816 n37721678 n1491320257 n1361236732 n1266491568 n37519771 n1576816398 n2012766446 n1584201123 n1658670656 n1276983362 n1318432283 n1030242422 n1530556447 n1204929764 n1191373906 n968075610 n1142837717 n364943016 n1506075678 n2090690192 n1829020678 n1668908541 n1853443655 n38712040 n1832603999 n2036184279 n1751330363 n1235747016 n2032274528 n1663369236 n2070378777 n1297643288 n2038992274 n16258251 n1478002793 n1406601893 n19943797 n13512431 n11683231 n1696021258 n1275808610 n12025739 n1154573957 n1639139410 n2022961868 n1747731090 n1084641877 n1375462369 n1560685335 n2092561348 n2034470280 n1156212847 n2044480285 n1557527936 n2095482158 n1311471932 n1945784295 n1387110590 n1531923402'.split(' '));
@@ -4855,316 +4915,223 @@ function liveDedupe(){
  }
  return n;
 }
-// ── 한 폰을 기준으로 모두 맞추기 (한 번) ── 기준 폰이 doc.base를 올리면, 다른 폰은 가게 정보·후기·메모·그룹·계획·기록을 통째로 그 내용으로 바꿈.
-// 각자 폰 것(사진, 가봤어요, 대표 사진)은 그대로. 바꾸기 전 모습은 자동 백업됨
-async function liveRebase(){
- const tok=liveTok(),pw=livePw();
- for(let i=0;i<4;i++){
-  const got=await liveGet(tok,pw);if(got.doc.base)return false;
-  if(liveDedupe())persist2();
-  // 시계가 조금 다른 폰이 있어도 이번 것이 가장 새것이 되게 함
-  let t=Date.now();for(const x of [...Object.values(got.doc.items),got.doc.rec])if(x?.t>=t)t=x.t+1;
-  const items={},L={h:{},t:{}},local=liveItems();
-  for(const [k,v] of local){items[k]={t,n:5,v:structuredClone(liveClean(v))};L.h[k]=liveHash(v);L.t[k]=t}
-  const mt={};for(const p of everyShop())if(data[p.id]?._mt)mt[p.id]=data[p.id]._mt;
-  const base={id:t,rm:data._removed||[],pg:data._purged||[],ld:data._ldel||[],mt};
-  try{await livePut(tok,pw,got.sha,{items,rec:items[RECKEY],base})}catch(e){if(e.status===409||e.status===422)continue;throw e}
-  data._live=L;data._base=t;delete data.undefined;persist2();liveSha=null;return true;
- }
- throw new Error('busy');
-}
-function liveAdopt(doc){
- autoBackup();
- const it=doc.items,B=doc.base,on=k=>it[k]&&!it[k].del&&it[k].v!=null,pub=(k,id,d)=>{const x=gfix(id,it[k].n?d:livePublished(id,d),it[k].n);return it[k].n>=5?x:shutD(id,x)},ids=c=>Object.keys(it).filter(k=>k.startsWith(c+':')&&on(k)).map(k=>k.slice(2));
- const had=new Set((data._added||[]).map(a=>a.id)),info={};
- data._added=ids('a').map(id=>{info[id]=it['a:'+id].v.d||{};if(!had.has(id))liveNew.push(id);return structuredClone(it['a:'+id].v.s)});
- for(const id of ids('a'))info[id]=pub('a:'+id,id,info[id]);
- data._lback={};for(const id of ids('a'))if(it['a:'+id].v.back)data._lback[id]=it['a:'+id].v.back;
- for(const id of ids('i'))info[id]=pub('i:'+id,id,it['i:'+id].v);
- // 기준에 아직 없는 가져온 가게는 올려 둔 목록대로 남김
- for(const a of SHARED?.added||[])if(a.nv&&!it['a:'+a.id]&&!it['x:'+a.id]&&!(B.pg||[]).includes(a.id)){
-  data._added.push(structuredClone(a));info[a.id]=SHARED.shops[a.id]||{};
-  if(SHARED.memo?.[a.id]&&!it['m:'+a.id])data[a.id]={...data[a.id],_nvmemo:SHARED.memo[a.id]};
- }
- const real=new Set(everyShop().map(p=>p.id));
- for(const id of new Set([...Object.keys(data).filter(k=>!k.startsWith('_')),...real])){
-  if(!real.has(id)){delete data[id];continue}
-  const x={...data[id]};for(const f of [...LSHOP,'memo'])delete x[f];
-  for(const f of LSHOP)if(info[id]?.[f]!=null)x[f]=structuredClone(info[id][f]);
-  if(on('m:'+id))x.memo=SHUT[id]?.memo&&!(it['m:'+id].n>=5)?addNote(it['m:'+id].v,SHUT[id].memo):it['m:'+id].v;else if(x._nvmemo)x.memo=x._nvmemo;
-  delete x._nvmemo;
-  data[id]=x;
-  if(on('r:'+id))liveApply('r:'+id,it['r:'+id]);else delete x.reviews;
-  const y=data[id];if(B.mt?.[id])y._mt=B.mt[id];else delete y._mt;
-  if(!Object.keys(y).length)delete data[id];
- }
- const lists={_removed:B.rm,_purged:B.pg,_ldel:B.ld};
- for(const k in lists)data[k]=(lists[k]||[]).filter(id=>real.has(id));
- // 기준을 올린 뒤에 지우거나 되살린 가게
- for(const k of Object.keys(it))if(k.startsWith('x:')){
-  const id=k.slice(2);if(!real.has(id))continue;
-  for(const n of ['_removed','_ldel']){data[n]=data[n].filter(i=>i!==id);if(on(k))data[n].push(id)}
-  if(!on(k))data._purged=data._purged.filter(i=>i!==id);
- }
- data._groups=on('g:list')?[...it['g:list'].v]:[];
- for(const id of GNEW)for(const g of groupsOf(id))if(!data._groups.includes(g))data._groups.push(g);
- const rec=[doc.rec,it[RECKEY]].filter(x=>x?.v).sort((a,b)=>b.t-a.t)[0];if(rec)liveApply(RECKEY,rec);
- delete data.undefined;
- // 앱에 들어 있는 가게 목록(SHARED)이 지운 가게나 예전 내용을 다시 채워 넣지 않게, 이미 다 받은 것으로 표시
- const S=SHARED;if(S){
-  data._seen=[...new Set([...(S.added||[]).map(a=>a.id),...Object.keys(S.shops||{})])];
-  data._sync=Object.fromEntries(Object.entries(S.shops||{}).map(([id,s])=>[id,Object.fromEntries(Object.entries(s).map(([f,v])=>[f,canon(v)]))]));
-  for(const [id,m] of Object.entries(S.memo||{}))if(!blank(m))(data._sync[id]||(data._sync[id]={})).memo=canon(m);
-  data._dropped=[...(S.removed||[])];data._gdone=[...(S.gcut||[])];if(S.groups)data._gorder=JSON.stringify(S.groups);
- }
- dropMap();
- const L=data._live={h:{},t:{}};
- for(const [k,v] of liveItems()){L.h[k]=liveHash(v);L.t[k]=(k===RECKEY?rec:it[k])?.t||0}
- data._base=B.id;persist2();
-}
-// 앱 주인 폰(GitHub 키가 있는 폰)에서 딱 한 번 물어봄
-async function baseAsk(){
- if(!liveOn()||!lget(TOKEN)||data._base)return;
- if($('splash')||liveBusy||liveEditing()||document.hidden){setTimeout(baseAsk,1500);return}
- try{if((await liveGet(liveTok(),livePw())).doc.base){liveSync();return}}catch(e){setTimeout(baseAsk,30000);return}
- if(liveEditing()){setTimeout(baseAsk,1500);return}
- const n=ALL.length,msg=`이 폰의 내용으로 모든 폰을 맞출까요?\n\n가게 ${n}곳 · 계획 ${(data._plans||[]).length}개 · 먹은 기록 ${(data._logs||[]).length}개\n\n다른 폰에만 있던 건 모두 사라져요.\n이 폰이 내 폰일 때만 눌러 주세요.`;
- if(!await ask(msg,'이 폰으로 맞추기','아니요'))return
- const w=busy('모든 폰을 맞추는 중이에요…',40000);
- for(let i=0;i<60&&liveBusy;i++)await new Promise(r=>setTimeout(r,250));
- liveBusy=true;let ok=null;
- try{ok=await liveRebase()}catch(e){}finally{liveBusy=false}
- w.close();
- await say(ok?'맞췄어요. 다른 폰은 업데이트하고 앱을 열면 똑같이 바뀌어요.':ok===false?'이미 다른 폰을 기준으로 맞춰져 있어요.':'맞추지 못했어요. 인터넷을 확인하고 앱을 다시 열어 주세요.');
- liveSoon();
-}
-// ── 두 폰 똑같이 맞추기 ──
-// 기준 폰(설정에서 '이 폰을 기준으로'를 누른 폰)은 보이는 가게와 지운 가게를 doc.roster에 적고, 다른 폰은 그것에 맞춤.
-// GitHub 키는 두 폰에 다 있을 수 있어서 기준을 고르는 데 쓰지 않음. 지우는 것은 '삭제한 가게'로 옮길 뿐이라 메모·후기·사진은 남음
-let liveClaim=false;
+// ── 가게마다 마지막에 바꾼 쪽을 따름 ──
+// doc.pres[번호]={t,on}: 그 가게가 있는지(1) 지워졌는지(0). doc.items: 가게 정보(a:,i:)·메모(m:)·후기(r:)·그룹(g:list).
+// 폰마다 data._live.p/h/t에 마지막으로 맞춘 모습을 기억해, 그 뒤에 이 폰에서 바꾼 것만 올림. 지우는 것은 '삭제한 가게'로 옮길 뿐임.
+const LIVEBULK=20;
+let liveBulkYes=new Set(),liveAsking=false;
 const liveId=()=>{let v=lget('tomato-live-id');if(!v){v=Math.random().toString(36).slice(2,10);try{localStorage.setItem('tomato-live-id',v)}catch(e){}}return v};
-const visibleIds=()=>{const off=new Set([...(data._removed||[]),...(data._purged||[])]);return [...new Set(everyShop().filter(p=>!off.has(p.id)&&nameOf(p)).map(p=>p.id))].sort()};
-const fieldsOf=d=>Object.fromEntries(LSHOP.filter(f=>d?.[f]!=null).map(f=>[f,d[f]]));
-const sameFields=(a,b)=>liveHash(fieldsOf(a))===liveHash(fieldsOf(b));
-const isBase=id=>BASE.some(b=>b.id===id);
-function itemOf(key){
- const id=key.slice(2),d=fieldsOf(data[id]);
- if(key[0]==='i')return d;
- const s=(data._added||[]).find(a=>a.id===id),back=data._lback?.[id];
- return s&&{s,d,...(back?{back}:{})};
+// 이 폰의 가게: 1 보임, 0 지움
+function liveHere(){
+ const m=new Map(),off=new Set([...(data._removed||[]),...(data._purged||[])]);
+ for(const p of everyShop())if(nameOf(p))m.set(p.id,off.has(p.id)?0:1);
+ for(const id of [...off,...(data._gone||[])])if(!m.has(id))m.set(id,0);
+ return m;
 }
 // 올려 둔 목록의 가게를 이 폰에 넣음. 이 폰에 적어 둔 것이 있으면 그것이 남음
 function addShared(a){
  const s={...SHARED.shops?.[a.id]},memo=SHARED.memo?.[a.id];if(memo)s.memo=memo;
- if(!isBase(a.id)&&!(data._added||[]).some(x=>x.id===a.id))data._added=[...(data._added||[]),structuredClone(a)];
+ if(!BASE.some(b=>b.id===a.id)&&!(data._added||[]).some(x=>x.id===a.id))data._added=[...(data._added||[]),structuredClone(a)];
  data[a.id]={...structuredClone(s),...data[a.id]};
  data._sync={...data._sync,[a.id]:Object.fromEntries(Object.entries(s).map(([f,v])=>[f,canon(v)]))};
  liveNew.push(a.id);
 }
-function liveRoster(doc,now){
- const L=data._live,items=doc.items;let push=false,pulled=false;
- const live=k=>items[k]&&!items[k].del&&items[k].v!=null;
- const stamp=(k,x)=>{items[k]={t:Math.max(now,(items[k]?.t||0)+1),n:5,...x};L.t[k]=items[k].t;push=true};
- const put=(k,v)=>{stamp(k,{v:structuredClone(liveClean(v))});L.h[k]=liveHash(v)};
- const entry=id=>SHARED?.added?.find(a=>a.id===id);
- const present=()=>new Set(everyShop().map(p=>p.id));
- if(liveClaim&&doc.boss?.id!==liveId()){
-  doc.boss={id:liveId(),t:now};delete doc.roster;push=true;
-  // 다른 폰이 기준일 때 여기서 숨겼던 가게는 먼저 되돌림
-  const mineDel=new Set(data._ldel||[]);
-  for(const id of data._rh||[])if(!mineDel.has(id)&&(data._removed||[]).includes(id)){data._removed=data._removed.filter(i=>i!==id);pulled=true}
-  // 다른 폰 기준 때문에 되살아났던 가게는 다시 '삭제한 가게'로
-  for(const id of data._ru||[])if(!(data._removed||[]).includes(id)){data._removed=[...(data._removed||[]),id];pulled=true}
-  data._rh=[];data._ru=[];
+// 지워져 있던(또는 없던) 가게를 보이게
+function liveShow(id,doc){
+ const r=doc.items['a:'+id],a=SHARED?.added?.find(x=>x.id===id),ent=r?.v?.s||a,have=everyShop().some(p=>p.id===id);
+ if(!have&&(!ent||(!ent.nv&&everyShop().some(p=>isTwin(p,ent)&&!wins(id,p.id)))))return false;
+ for(const k of ['_removed','_purged','_ldel','_dropped','_gone'])if((data[k]||[]).includes(id))data[k]=data[k].filter(i=>i!==id);
+ if(have)return true;
+ if(r?.v?.s)liveApply('a:'+id,structuredClone(r));
+ if(!everyShop().some(p=>p.id===id)){if(!a)return false;addShared(a)}
+ return true;
+}
+function liveHide(id){
+ if(!(data._removed||[]).includes(id))data._removed=[...(data._removed||[]),id];
+ data._ldel=[...new Set([...(data._ldel||[]),id])];
+}
+const liveUnion=(c,mine,theirs)=>{
+ if(c==='m'){const a=String(theirs||''),b=String(mine||'');return !b.trim()?a:!a.trim()?b:a.includes(b)?a:b.includes(a)?b:a+'\n'+b}
+ const key=x=>x.id||JSON.stringify(stable({...x,photos:undefined})),seen=new Set(theirs.map(key)),here=new Map(mine.map(x=>[key(x),x]));
+ return [...theirs.map(x=>{const p=here.get(key(x))?.photos;return p?{...x,photos:p}:x}),...mine.filter(x=>!seen.has(key(x)))];
+};
+function livePutItem(doc,L,key,v,now){
+ const x={t:Math.max(now,(doc.items[key]?.t||0)+1),n:5,...(v===undefined?{del:true}:{v:structuredClone(liveClean(v))})};
+ doc.items[key]=x;L.t[key]=x.t;if(v===undefined)delete L.h[key];else L.h[key]=liveHash(v);
+}
+function liveSetField(key,v){
+ const id=key.slice(2),x={...data[id]};
+ if(key[0]==='m'){if(String(v||'').trim())x.memo=v;else delete x.memo}else{if(v?.length)x.reviews=v;else delete x.reviews}
+ data[id]=x;
+}
+// 처음 한 번: 예전 방식(v366~368)에서 넘어옴. 기준이던 폰이 있으면 그 폰의 가게 목록·정보가 처음 상태가 되고, 메모·후기는 합침
+function liveUpgrade(doc,now){
+ const old=data._live||{};
+ try{autoBackup()}catch(e){}
+ const L=data._live={v:2,p:{},h:{},t:{},first:1};
+ let push=false;
+ if(!doc.v2){
+  doc.v2={t:now,ref:doc.boss?.id||null};doc.pres={};push=true;
+  // 다른 폰이 먼저 업데이트한 경우: 기준 폰이 적어 둔 목록으로 시작
+  if(doc.boss&&doc.boss.id!==liveId()&&doc.roster){
+   for(const id of doc.roster.gone||[])doc.pres[id]={t:now,on:0,seed:1};
+   for(const id of doc.roster.have||[])doc.pres[id]={t:now,on:1,seed:1};
+  }
  }
- const boss=doc.boss?.id===liveId();
- // 기준 폰이 바뀐 것을 처음 본 폰은 맞추기 전에 백업
- if(doc.boss&&!boss&&data._boss!==doc.boss.id)autoBackup();
- if(data._boss!==(doc.boss?.id||undefined)){data._boss=doc.boss?.id;persist2()}
- if(boss){
-  // 기준 폰: 올려 둔 가게가 여기서만 빠져 있으면 받음 (지웠거나 합친 것 제외)
-  const dead=new Set([...(data._removed||[]),...(data._purged||[]),...(data._gone||[]),...(SHARED?.removed||[])]),mine=present();
-  for(const a of SHARED?.added||[])if(!dead.has(a.id)&&!mine.has(a.id)&&!everyShop().some(p=>isTwin(p,a))){addShared(a);pulled=true}
-  // 올려 둔 내용과 다른데 공유에 아직 없는 가게 정보는 올림
+ if(doc.v2.ref===liveId()&&!doc.v2.done){
+  const here=liveHere();
+  for(const [id,v] of here){
+   if(!doc.pres[id]||doc.pres[id].seed)doc.pres[id]={t:now,on:v};
+   L.p[id]=doc.pres[id].on===v?v:undefined;
+  }
   for(const [k,v] of liveItems()){
-   if((k[0]!=='a'&&k[0]!=='i')||k in items)continue;
-   const id=k.slice(2),s=SHARED?.shops?.[id];
-   if(k[0]==='a'?entry(id)&&sameFields(v.d,s):sameFields(v,s))continue;
-   put(k,v);
+   const c=k[0],r=doc.items[k];
+   if(!'aimrg'.includes(c)||(c!=='g'&&here.get(k.slice(2))!==1))continue;
+   // 다른 폰에서 고쳤는데 아직 못 받은 것은 그대로 받음
+   if(r&&r.t>(old.t?.[k]||0)&&old.t&&k in old.t)continue;
+   let want=v;
+   if((c==='m'||c==='r')&&r&&!r.del){want=liveUnion(c,v,r.v);if(liveHash(want)!==liveHash(v))liveSetField(k,want)}
+   if(!r||r.del||liveHash(r.v)!==liveHash(want))livePutItem(doc,L,k,want,now);
+   else{L.h[k]=liveHash(want);L.t[k]=r.t}
   }
- }else if(doc.roster&&doc.roster.by===doc.boss?.id){
-  const R=doc.roster,have=new Set(R.have),gone=new Set(R.gone);
-  // 목록을 적은 뒤에 되살린 것은 다시 숨기지 않음
-  const back=id=>items['x:'+id]?.del&&items['x:'+id].t>R.t;
-  // 1) 기준 폰에 있는데 여기 없거나 숨은 것
-  let mine=present();
-  for(const id of R.have){
-   if(live('x:'+id))continue;
-   const hidden=[data._removed,data._purged,data._gone].some(l=>(l||[]).includes(id))&&!(data._rh||[]).includes(id);
-   if(hidden)data._ru=[...new Set([...(data._ru||[]),id])];
-   for(const k of ['_removed','_purged','_ldel','_dropped'])if((data[k]||[]).includes(id)){data[k]=data[k].filter(i=>i!==id);pulled=true}
-   if(mine.has(id)||data._merged?.[id])continue;
-   if((data._gone||[]).includes(id))data._gone=data._gone.filter(i=>i!==id);
-   if(live('a:'+id)){if(liveApply('a:'+id,structuredClone(items['a:'+id]))){pulled=true;L.h['a:'+id]=liveHash(itemOf('a:'+id));L.t['a:'+id]=items['a:'+id].t}}
-   else{const a=entry(id);if(a){addShared(a);pulled=true;const v=itemOf('a:'+id);if(v){L.h['a:'+id]=liveHash(v)}}}
+  doc.v2.done=1;push=true;
+ }
+ delete doc.boss;delete doc.roster;delete data._boss;delete data._rh;delete data._ru;
+ return push;
+}
+// 가게가 있는지/지워졌는지 맞춤
+function livePresence(doc,now){
+ const L=data._live,P=doc.pres||(doc.pres={});
+ let push=false,pulled=false,backed=false;
+ const setP=(id,on)=>{P[id]={t:Math.max(now,(P[id]?.t||0)+1),on};push=true};
+ const here=liveHere(),dropped=new Set(data._dropped||[]);
+ // 이 폰에서 한꺼번에 많이 지워졌으면 올리기 전에 물어봄 (실수로 다 지워지는 것 막기)
+ const offs=[...here].filter(([id,v])=>!v&&L.p[id]===1&&P[id]?.on!==0&&!data._merged?.[id]&&!dropped.has(id)&&!liveBulkYes.has(id)).map(([id])=>id);
+ const hold=new Set(offs.length>LIVEBULK?offs:[]);
+ for(const id of new Set([...here.keys(),...Object.keys(P)])){
+  const v=here.get(id),base=L.p[id],r=P[id];
+  if(data._merged?.[id]){if(!r||r.on)setP(id,0);L.p[id]=0;continue}
+  if(hold.has(id))continue;
+  // 업데이트의 올려 둔 목록이 지운 것은 이 폰에서 사람이 지운 게 아니므로 공유를 따름
+  if(v!==undefined&&base!==undefined&&v!==base&&!(v===0&&dropped.has(id))){if(!r||r.on!==v)setP(id,v);L.p[id]=v}
+  else if(r){
+   if(v===r.on)L.p[id]=v;
+   else if(r.on){if(liveShow(id,doc)){pulled=true;L.p[id]=1;liveNew.push(id)}}
+   else if(v===1){if(!backed){backed=true;try{autoBackup()}catch(e){}}liveHide(id);pulled=true;L.p[id]=0}
   }
-  // 2) 여기에만 보이는 것: 기준 폰에서 지운 것이면 숨기고, 기준 폰이 아직 모르는 것이면 올림
-  const hide=[];
-  for(const id of visibleIds()){
-   if(have.has(id))continue;
-   if(gone.has(id)){
-    if(data._lback?.[id]>R.t){if(!back(id))stamp('x:'+id,{del:true})}
-    else if(!back(id))hide.push(id);
-   }else if(!isBase(id)&&!(('a:'+id) in items)){const v=itemOf('a:'+id);if(v)put('a:'+id,v)}
-  }
-  // 한꺼번에 너무 많이 숨겨야 하면 사고로 보고 그대로 둠
-  if(hide.length&&hide.length<=100){data._removed=[...new Set([...(data._removed||[]),...hide])];data._rh=[...new Set([...(data._rh||[]),...hide])];pulled=true}
-  // 3) 가게 정보가 다르면 공유(없으면 올려 둔 목록) 내용으로
-  if(R.page===PAGE){
-   const off=new Set([...(data._removed||[]),...(data._purged||[])]);mine=present();
-   for(const id of R.have){
-    if(!mine.has(id)||off.has(id))continue;
-    const k=(isBase(id)?'i:':'a:')+id,r=live(k)?items[k]:null,want=r?(k[0]==='i'?r.v:r.v.d):SHARED?.shops?.[id];
-    if(!want||sameFields(data[id],want))continue;
-    const before=liveHash(fieldsOf(data[id]));
-    if(r)liveApply(k,structuredClone(r));
-    else{const x={...data[id]};for(const f of LSHOP){if(want[f]==null)delete x[f];else x[f]=structuredClone(want[f])}data[id]=x}
-    if(liveHash(fieldsOf(data[id]))!==before){pulled=true;const v=itemOf(k);if(v)L.h[k]=liveHash(v)}
+  else if(v===1){setP(id,1);L.p[id]=1}
+  else if(v===0)L.p[id]=0;
+ }
+ return {push,pulled,hold:[...hold]};
+}
+// 가게 정보·메모·후기·그룹 맞춤
+function liveContents(doc,now){
+ const L=data._live,items=doc.items,local=liveItems(),here=liveHere();
+ let push=false,pulled=false;
+ for(const key of new Set([...local.keys(),...Object.keys(items),...Object.keys(L.h)])){
+  const c=key[0],id=key.slice(2);
+  if(!'aimrg'.includes(c)||key===RECKEY)continue;
+  // 지워져 있거나 이 폰에 없는 가게의 내용은 건드리지 않음 (되살리면 그때 맞춤)
+  if(c!=='g'&&here.get(id)!==1)continue;
+  const has=local.has(key),v=local.get(key),r=items[key];
+  if(c==='a'&&(!has||r?.del)){if(has&&r?.del){livePutItem(doc,L,key,v,now);push=true}continue}
+  const never=!(key in L.h)&&!(key in L.t),mine=(has?liveHash(v):null)!==(L.h[key]??null),theirs=!!r&&r.t>(L.t[key]||0);
+  const take=()=>{if(liveApply(key,structuredClone(r))){pulled=true;if(r.del)delete L.h[key];else L.h[key]=liveHash(r.v);L.t[key]=r.t}};
+  const put=()=>{livePutItem(doc,L,key,has?v:undefined,now);push=true};
+  if(never){
+   if(!r){if(has)put()}
+   else if(has&&!r.del&&liveHash(v)===liveHash(r.v)){L.h[key]=liveHash(v);L.t[key]=r.t}
+   else if(has&&!L.first){if(r.t>=(data[id]?._mt||now))take();else put()}
+   else if((c==='m'||c==='r')&&has){
+    // 처음 만나는 메모·후기는 잃지 않게 합침
+    const u=r.del?v:liveUnion(c,v,r.v);
+    if(liveHash(u)!==liveHash(v)){liveSetField(key,u);pulled=true}
+    if(r.del||liveHash(u)!==liveHash(r.v)){livePutItem(doc,L,key,u,now);push=true}else{L.h[key]=liveHash(u);L.t[key]=r.t}
    }
+   else take();
   }
+  else if(mine&&theirs){if(r.t>(data[id]?._mt||now))take();else put()}
+  else if(mine){if(has||r)put();else delete L.h[key]}
+  else if(theirs)take();
  }
- // 메모·후기: 두 쪽이 다르면 합쳐서 양쪽에 (지운 표시가 있는 것은 그대로 둠)
- const rkey=x=>x.id||JSON.stringify(stable({...x,photos:undefined}));
- for(const id of visibleIds()){
-  const d=data[id]||{};
-  let k='m:'+id,r=items[k];const m=d.memo||'';
-  if(!r){if(m.trim())put(k,m)}
-  else if(live(k)&&r.v!==m){
-   const u=!m.trim()?r.v:r.v.includes(m)?r.v:m.includes(r.v)?m:r.v+'\n'+m;
-   if(u!==m){data[id]={...data[id],memo:u};pulled=true}
-   if(u!==r.v)put(k,u);else{L.h[k]=liveHash(u);L.t[k]=r.t}
-  }
-  k='r:'+id;r=items[k];const mine=data[id]?.reviews||[];
-  if(!r){if(mine.length)put(k,mine)}
-  else if(live(k)&&liveHash(r.v)!==liveHash(mine)){
-   const theirs=new Set(r.v.map(rkey)),here=new Map(mine.map(x=>[rkey(x),x]));
-   const u=[...r.v.map(x=>({...x,...(here.get(rkey(x))?.photos?{photos:here.get(rkey(x)).photos}:{})})),...mine.filter(x=>!theirs.has(rkey(x)))];
-   if(liveHash(u)!==liveHash(mine)){data[id]={...data[id],reviews:u};pulled=true}
-   if(liveHash(u)!==liveHash(r.v))put(k,u);else{L.h[k]=liveHash(u);L.t[k]=r.t}
-  }
- }
- // 4) 기준 폰: 지금 목록을 적어 둠
- if(boss){
-  const have=visibleIds(),seen=new Set(have);
-  const gone=[...new Set([...(data._removed||[]),...(data._purged||[]),...(data._gone||[]),...(SHARED?.removed||[])])].filter(id=>!seen.has(id)).sort();
-  if(!doc.roster||doc.roster.page!==PAGE||JSON.stringify([doc.roster.have,doc.roster.gone])!==JSON.stringify([have,gone])){doc.roster={t:now,page:PAGE,have,gone,by:liveId()};push=true}
- }
+ delete L.first;
  return {push,pulled};
+}
+async function liveBulkAsk(ids,doc){
+ if(liveAsking||$('splash')||liveEditing()||document.hidden)return;
+ liveAsking=true;
+ const yes=await ask(`이 폰에서 가게 ${ids.length}곳이 지워졌어요.\n다른 폰에서도 지울까요?`,'같이 지우기','되살리기');
+ if(yes)for(const id of ids)liveBulkYes.add(id);
+ else{await autoBackup();for(const id of ids)liveShow(id,doc);persist2();draw(false)}
+ liveAsking=false;liveSha=null;liveSoon();
 }
 let liveBusy=false,liveSha=null,liveTimer=0,liveDirty=false;
 async function liveSync(){
  if(!liveOn())return;
  if(liveBusy){liveDirty=true;return}
- liveBusy=true;let changedHere=false,synced=false;
+ liveBusy=true;let changedHere=false,synced=false,ask20=null;
  try{
   const tok=liveTok(),pw=livePw();
   for(let tries=0;tries<3;tries++){
    if(liveDedupe())persist2();
-   const L=data._live||(data._live={h:{},t:{}});dropMap();liveBaseline();
+   const L=data._live||(data._live={h:{},t:{}});dropMap();if(L.v===2)liveBaseline();
    const local=liveItems(),now=Date.now();
-   for(const k of Object.keys(L.h))if(k[0]==='p'||k[0]==='l'){delete L.h[k];delete L.t[k]}
-   let hit=false;for(const [k,v] of local)if(!(k in L.h)||L.h[k]!==liveHash(v)){hit=true;break}
-   if(!hit)for(const k of Object.keys(L.h))if(!local.has(k)){hit=true;break}
+   for(const k of Object.keys(L.h||{}))if(k[0]==='p'||k[0]==='l'||k[0]==='x'){delete L.h[k];delete L.t[k]}
+   let hit=L.v!==2;
+   if(!hit){
+    const here=liveHere();
+    for(const [id,v] of here)if(L.p[id]!==v&&!(L.p[id]===undefined&&v===0)){hit=true;break}
+    const mine=k=>k[0]==='z'||k[0]==='g'||'aimr'.includes(k[0])&&here.get(k.slice(2))===1;
+    const R=local.get(RECKEY),noRec=!R.p.length&&!R.l.length&&!R.pf.length&&!R.lf.length&&!(RECKEY in L.h);
+    if(!hit)for(const [k,v] of local)if(mine(k)&&!(k===RECKEY&&noRec)&&L.h[k]!==liveHash(v)){hit=true;break}
+    if(!hit)for(const k of Object.keys(L.h))if(mine(k)&&k[0]!=='a'&&!local.has(k)){hit=true;break}
+   }
    // 내 쪽에 바뀐 게 없고 원격도 그대로면 풀지 않고 넘어감
-   let got;
    if(!hit&&liveSha){
     const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${LIVEFILE}?ref=main&t=${Date.now()}`,{cache:'no-store',headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github.object+json'}});
     if(r.ok&&(await r.json()).sha===liveSha){synced=true;break}
    }
-   got=await liveGet(tok,pw);
-   const doc=got.doc,items=doc.items,edit=liveEditing();
-   if(doc.base&&data._base!==doc.base.id){
-    if(edit){liveDirty=true;break}
-    liveAdopt(doc);changedHere=true;liveSha=null;continue;
-   }
+   const got=await liveGet(tok,pw);
+   const doc=got.doc,edit=liveEditing();
+   // 올리기에 실패하면 '맞춘 모습'을 되돌려, 다음에 다시 올라가게 함
+   const before=structuredClone(data._live);
    let push=false,pulled=false;
-   // 지운 적 없는데 이 폰에서만 빠진 공유 가게는 다시 받음. 그 가게의 메모·후기는 '지움'으로 올리지 않고 같이 받음
    if(!edit){
-    const off=new Set([...(data._removed||[]),...(data._purged||[]),...(data._gone||[])]);
-    for(const [key,r] of Object.entries(items)){
-     const id=key.slice(2);
-     if(key[0]!=='a'||r.del||!r.v||local.has(key)||off.has(id)||items['x:'+id]&&!items['x:'+id].del||everyShop().some(p=>p.id===id))continue;
-     if(!liveApply(key,r))continue;
-     pulled=true;local.set(key,r.v);L.h[key]=liveHash(r.v);L.t[key]=r.t;
-     for(const c of ['m:','r:']){delete L.h[c+id];delete L.t[c+id]}
-    }
+    if(data._live.v!==2){push=liveUpgrade(doc,now);pulled=true;before.upgrading=1}
+    const a=livePresence(doc,now);
+    const b=liveContents(doc,now);
+    push=push||a.push||b.push;pulled=pulled||a.pulled||b.pulled;
+    ask20=a.hold.length?{ids:a.hold,doc}:null;
    }
-   const keys=new Set([...local.keys(),...Object.keys(items),...Object.keys(L.h)]);
-   // 안전장치: 가게(a:)는 지움을 주고받지 않음. 한 번에 4개 넘게 지워지는 건 사고로 보고 막음
-   liveXN=0;let dels=0;for(const key of keys){const has=local.has(key),r0=items[key];if(liveDup.has(key)||data._merged?.[key.slice(2)])continue;if((!has&&key in L.h)||(r0?.del&&has))dels++}
-   const brake=dels>3;
    // 계획·기록·폴더 묶음. 옛 버전 앱이 items 안의 묶음을 지워 버리므로 doc.rec에 따로 두고 이쪽을 기준으로 씀 (items에도 같이 올려 v317~327과도 맞춤)
    {
+    const M=data._live,items=doc.items;
     const lv=local.get(RECKEY),lh=liveHash(lv),old=items[RECKEY],recs=[doc.rec,old].filter(x=>x?.v&&Array.isArray(x.v.p)&&Array.isArray(x.v.l)).sort((a,b)=>b.t-a.t),r=recs[0];
     const empty=!lv.p.length&&!lv.l.length&&!lv.pf.length&&!lv.lf.length;
     // 옛 버전을 거친 폰은 묶음을 잘못 받아 둔 흔적(data.undefined)이 있음. 그런 폰은 처음 맞추는 폰으로 봄
-    const known=RECKEY in L.h&&!('undefined' in data);
-    const put=()=>{const x={t:Math.max(now,(r?.t||0)+1),v:structuredClone(liveClean(lv))};doc.rec=x;items[RECKEY]=x;L.h[RECKEY]=lh;L.t[RECKEY]=x.t;delete data.undefined;push=true};
+    const oh=before.h?.[RECKEY],ot=before.t?.[RECKEY]||0,known=oh!==undefined&&!('undefined' in data);
+    const put=()=>{const x={t:Math.max(now,(r?.t||0)+1),v:structuredClone(liveClean(lv))};doc.rec=x;items[RECKEY]=x;M.h[RECKEY]=lh;M.t[RECKEY]=x.t;delete data.undefined;push=true};
+    const keep=()=>{if(oh!==undefined){M.h[RECKEY]=oh;M.t[RECKEY]=ot}};
     const take=()=>{
-     if(edit){liveDirty=true;return}
-     if(!known&&!empty&&liveHash(r.v)!==lh)autoBackup();
-     if(liveApply(RECKEY,r)){delete data.undefined;pulled=true;L.h[RECKEY]=liveHash(r.v);L.t[RECKEY]=r.t}
+     if(edit){keep();liveDirty=true;return}
+     if(!known&&!empty&&liveHash(r.v)!==lh)try{autoBackup()}catch(e){}
+     if(liveApply(RECKEY,r)){delete data.undefined;pulled=true;M.h[RECKEY]=liveHash(r.v);M.t[RECKEY]=r.t}
     };
-    if(!r){if(!empty&&(known||lget(TOKEN)))put()}
+    if(!r){keep();if(!empty&&(known||lget(TOKEN)))put()}
     else if(!known)take();
-    else if(L.h[RECKEY]!==lh)put();
-    else if(r.t>(L.t[RECKEY]||0))take();
-    else if(!doc.rec&&r===old){doc.rec=old;push=true}
+    else if(oh!==lh)put();
+    else if(r.t>ot)take();
+    else{keep();if(!doc.rec&&r===old){doc.rec=old;push=true}}
    }
-   for(const key of keys){
-    // 예전 방식(계획·기록 하나씩)으로 올라간 것은 더 보지 않음
-    if(key[0]==='p'||key[0]==='l')continue;
-    if(key===RECKEY)continue;
-    const old=key.slice(2);
-    if(data._merged?.[old]&&'amr'.includes(key[0])){
-     if(items[key]&&!items[key].del){items[key]={t:now,n:5,del:true};push=true}
-     delete L.h[key];continue;
-    }
-    const has=local.has(key),lv=local.get(key),known=key in L.h;
-    // 내가 지운 가게를 상대가 '되살리기' 한 경우만 다시 받음
-    if(key[0]==='a'&&!has&&known&&items[key]?.v?.back&&items[key].t>(L.t[key]||0)){
-     if(edit)liveDirty=true;else if(liveApply(key,items[key])){pulled=true;L.h[key]=liveHash(items[key].v);L.t[key]=items[key].t}
-     continue;
-    }
-    if(key[0]==='a'&&((!has&&known)||items[key]?.del)){if(!has&&known)L.h[key]=L.h[key];continue}
-    if(brake&&!liveDup.has(key)&&((!has&&known)||(items[key]?.del&&has)))continue;
-    const lh=has?liveHash(lv):null,mine=known?L.h[key]!==lh:has,r=items[key];
-    const newer=r&&r.t>(L.t[key]||0);
-    // 처음 맞출 때 가게 정보·그룹은 앱 주인 폰(GitHub 키가 있는 폰)이 기준
-    const ownerWins=!known&&has&&r&&(key[0]==='i'||key[0]==='g')&&(doc.boss?doc.boss.id===liveId():!!lget(TOKEN));
-    // 지워졌던 기록을 불러오기 등으로 다시 넣은 경우: 되살린 쪽이 이김 (다시 지워지지 않게)
-    const revive=!known&&has&&r?.del&&(key[0]==='p'||key[0]==='l');
-    if(!ownerWins&&!revive&&(!mine||(!known&&r))){
-     // 내가 안 고쳤거나, 처음 맞추는 항목이면 상대 것을 따름
-     if(newer&&!edit&&liveApply(key,r)){pulled=true;if(r.del)delete L.h[key];else L.h[key]=liveHash(r.v);L.t[key]=r.t}
-     else if(newer&&edit)liveDirty=true;
-     continue;
-    }
-    // 내가 고친 것: 올림 (내가 지운 건 '지움' 표시로)
-    if(!has&&!r&&!known)continue;
-    items[key]={t:now,n:5,...(has?{v:liveClean(lv)}:{del:true})};
-    if(has)L.h[key]=lh;else delete L.h[key];
-    L.t[key]=now;push=true;
-   }
-   if(!edit){const z=liveRoster(doc,now);push=push||z.push;pulled=pulled||z.pulled}
-   if(pulled){if(liveDedupe())liveDirty=true;persist2();changedHere=true}
+   if(pulled){if(liveDedupe())liveDirty=true;changedHere=true}
    if(push){
-    try{await livePut(tok,pw,got.sha,doc);persist2();liveSha=null}
-    catch(e){if(e.status===409||e.status===422){liveSha=null;continue}throw e}
-   }
-   // 올린 뒤의 sha를 다시 받아 둠
-   try{const g2=await liveGet(tok,pw);liveSha=g2.sha}catch(e){}
-   if(data._boss===liveId())liveClaim=false;
+    try{liveSha=await livePut(tok,pw,got.sha,doc);persist2()}
+    catch(e){
+     delete before.upgrading;data._live=before;persist2();
+     if(e.status===409||e.status===422){liveSha=null;continue}
+     throw e;
+    }
+   }else{persist2();liveSha=edit?null:got.sha}
    synced=true;break;
   }
   if(synced&&!liveEditing()&&mergeTwins(true)){persist2();changedHere=true;liveDirty=true}
@@ -5173,7 +5140,7 @@ async function liveSync(){
   if(changedHere){
    draw(false);if(!$('recView').hidden)renderRec();if(!$('starView').hidden)drawStars();
    // 새로 받은 가게는 위치까지 찾아 지도에 표시
-   const ids=liveNew.splice(0);
+   const ids=[...new Set(liveNew.splice(0))];
    for(const id of ids){const p=shopById(id);if(p){delete found[id];if(p.found&&!data[id]?.info?.addr)found[id]=p.found;try{await locate(p)}catch(e){}}}
    if(ids.length){draw(false);drawPins()}
   }
@@ -5185,6 +5152,7 @@ async function liveSync(){
   liveBusy=false;
   if(liveDirty){liveDirty=false;liveSoon()}
  }
+ if(ask20)liveBulkAsk(ask20.ids,ask20.doc);
 }
 var liveFail=0;
 const persist2=()=>{try{localStorage.setItem(STORE,JSON.stringify(data))}catch(e){}};
@@ -5212,11 +5180,9 @@ async function liveSetup(){
  let first;
  try{first=await liveGet(tok,pw)}
  catch(e){w.close();await say(e.status==='pw'?'비밀번호가 다른 폰과 달라요.':e.status===401||e.status===403||e.status===404?'GitHub 키가 맞지 않거나 권한이 없어요.':'연결하지 못했어요. 인터넷을 확인해 주세요.');return}
- // 기준이 정해져 있으면 켜는 순간 이 폰 내용이 통째로 바뀌므로 먼저 알림
- if(first.doc.base&&data._base!==first.doc.base.id){w.close();if(!await ask('켜면 이 폰의 가게 정보와 기록이\n함께 쓰는 내용으로 모두 바뀌어요.\n이 폰에만 있던 건 사라져요.','켜기'))return}
  try{if(!lget(TOKEN))localStorage.setItem(LIVETOKEN,tok);localStorage.setItem(LIVEPW,pw)}catch(e){}
- data._live={h:{},t:{}};persist2();liveSha=null;
- await liveSync();w.close();liveStatus();
+ data._live={h:{},t:{}};persist2();liveSha=null;w.close();
+ await liveSync();liveStatus();
  await say('실시간 공유를 켰어요.\n고치면 몇 초 뒤 다른 폰에 보여요.');
 }
 // 한 번만: 올려 둔 가게 목록에 있는데 이 폰에서 사라진 가게를 되살림 (사고로 지워진 경우 복구)
@@ -5266,7 +5232,7 @@ $('liveNow').onclick=async()=>{
 liveStatus();
 setInterval(()=>{if(!document.hidden)liveSync()},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveSync()});
-setTimeout(liveSync,2500);setTimeout(baseAsk,6000);
+setTimeout(liveSync,2500);
 // 배경음악: GitHub의 bgm.mp3를 한 번 받아 폰에 저장해 두고 반복 재생. 화면을 한 번 눌러야 시작되는 폰 규칙 때문에 첫 터치에 시작함
 const BGMURL=SOURCE+'bgm.mp3?v=3';
 let bgmAudio=null,bgmOk=false,bgmOff=false,bgmVol=.5;
